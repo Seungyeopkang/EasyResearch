@@ -59,7 +59,7 @@ From the repository root, run `python scripts/check_development_structure.py` an
 
 The test worker must cover valid and invalid roots, all five path/type requirements, and the alternate root option. Sol will run the test command and the real repository check after integration, recording command, working directory, exit code, concise result, and covered criteria here. A clean `src/` diff covers AC-5's scope constraint.
 
-Final integrated evidence, working directory `C:\Users\user\orca\workspaces\EasyResearch\EasyResearch`:
+Final integrated evidence, working directory repository root:
 
 - `python -B -m unittest discover -s tests -p test_development_structure.py -v` exited 0, six tests passed. Covers AC-1 through AC-4, including all five missing and wrong-type variants, all-errors reporting, extra paths, alternate root, execution from another current directory, and read-only behavior.
 - `python -B scripts/check_development_structure.py` exited 0 and printed `Development structure check passed (5 required paths).` Covers AC-1 and AC-2 against the real repository.

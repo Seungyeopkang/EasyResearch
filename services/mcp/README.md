@@ -16,10 +16,10 @@ services\mcp\.venv\Scripts\python -m pip install -r services\mcp\requirements.tx
 
 ## Claude Code에 등록
 
-EasyResearch 앱을 먼저 실행한 뒤 다음 명령을 실행합니다.
+EasyResearch 앱을 먼저 실행한 뒤 다음 명령을 실행합니다. `<REPO>`는 이 저장소를 클론한 폴더의 절대경로로 바꿉니다.
 
 ```
-claude mcp add easyresearch -- C:\Users\user\Desktop\EasyResearch\services\mcp\.venv\Scripts\python.exe C:\Users\user\Desktop\EasyResearch\services\mcp\easyresearch_mcp.py
+claude mcp add easyresearch -- <REPO>\services\mcp\.venv\Scripts\python.exe <REPO>\services\mcp\easyresearch_mcp.py
 ```
 
 JSON 설정 파일을 직접 쓰는 경우:
@@ -28,8 +28,8 @@ JSON 설정 파일을 직접 쓰는 경우:
 {
   "mcpServers": {
     "easyresearch": {
-      "command": "C:\\Users\\user\\Desktop\\EasyResearch\\services\\mcp\\.venv\\Scripts\\python.exe",
-      "args": ["C:\\Users\\user\\Desktop\\EasyResearch\\services\\mcp\\easyresearch_mcp.py"]
+      "command": "<REPO>\\services\\mcp\\.venv\\Scripts\\python.exe",
+      "args": ["<REPO>\\services\\mcp\\easyresearch_mcp.py"]
     }
   }
 }

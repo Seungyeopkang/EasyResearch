@@ -9,7 +9,7 @@ Windows에서는 프로젝트 폴더의 `EasyResearch 시작.cmd`를 실행합�
 PowerShell에서 직접 실행할 수도 있습니다.
 
 ```powershell
-cd C:\Users\user\Desktop\EasyResearch
+cd EasyResearch  # 저장소를 클론한 폴더
 python -m pip install -r services/api/requirements.txt
 cd services/api
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000

@@ -85,7 +85,7 @@ This ExecPlan is a living document maintained under `.agent/PLANS.md`.
 
 ## Validation Evidence
 
-작업 폴더 `C:\Users\user\Desktop\EasyResearch`, 2026-11-08.
+작업 폴더: 저장소 루트, 2026-11-08.
 
 - `PYTHONIOENCODING=utf-8 python -m unittest discover -s services/api/tests` (Anaconda 3.12.7): exit 0, `Ran 204 tests`, `OK (skipped=5)`. 같은 명령을 Python 3.9 설치본으로: exit 0, 204개, `OK (skipped=5)`. AC-1~AC-5, AC-8(가짜 DOM), AC-9.
 - `python -m unittest discover -s tests` (두 인터프리터): exit 0, `Ran 28 tests`, OK. AC-6, AC-7.
