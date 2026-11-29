@@ -17,7 +17,7 @@ import time
 from typing import Optional
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, unquote, urlencode
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 import xml.etree.ElementTree as ET
 
 from . import storage
@@ -132,13 +132,21 @@ def openalex_budget() -> Optional[dict]:
         return dict(_budget) if _budget is not None else None
 
 
-def _get(source, url, headers=None):
+class _RejectRedirects(HTTPRedirectHandler):
+    """Do not forward an approved request to a destination the user did not review."""
+
+    def redirect_request(self, request, file_pointer, code, message, headers, new_url):
+        return None
+
+
+def _get(source, url, headers=None, *, allow_redirects=True):
     request_headers = {"User-Agent": USER_AGENT, "Accept": "application/json, application/atom+xml"}
     request_headers.update(headers or {})
     request = Request(url, headers=request_headers)
     keyed = "Authorization" in request_headers
     try:
-        with urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        opener = urlopen if allow_redirects else build_opener(_RejectRedirects()).open
+        with opener(request, timeout=TIMEOUT_SECONDS) as response:
             body = response.read(MAX_RESPONSE_BYTES + 1)
             if source == "openalex":
                 _record_budget(response.headers, keyed)
@@ -240,7 +248,7 @@ def clear_openalex_cache():
         _openalex_cache.clear()
 
 
-def search_openalex(query, limit=10, api_key=None):
+def search_openalex(query, limit=10, api_key=None, *, allow_redirects=True):
     query = _query_and_limit(query, limit)
     if api_key is None:
         api_key = openalex_key()
@@ -250,7 +258,7 @@ def search_openalex(query, limit=10, api_key=None):
         return cached
     headers = {"Authorization": "Bearer " + api_key} if api_key else None
     url = "https://api.openalex.org/works?" + urlencode({"search": query, "per-page": limit})
-    payload = _json("openalex", _get("openalex", url, headers))
+    payload = _json("openalex", _get("openalex", url, headers, allow_redirects=allow_redirects))
     records = payload.get("results")
     if not isinstance(records, list):
         raise ScholarlyError("openalex", "invalid_response", "The service returned an invalid results list.")
@@ -275,6 +283,94 @@ def search_openalex(query, limit=10, api_key=None):
                         "pdf_url": location.get("pdf_url"), "source_record": record})
     _cache_put(key, results)
     return results
+
+
+_OPENALEX_WORK_ID = re.compile(r"^(?:https?://openalex\.org/)?(W\d+)$", re.I)
+
+
+def normalize_openalex_work_id(value):
+    """Accept only an OpenAlex work identifier or its canonical URL."""
+    if not isinstance(value, str):
+        raise ValueError("work_id must be an OpenAlex work identifier")
+    match = _OPENALEX_WORK_ID.fullmatch(value.strip())
+    if not match:
+        raise ValueError("work_id must be an OpenAlex work identifier")
+    return match.group(1).upper()
+
+
+def _openalex_work_record(record):
+    if not isinstance(record, dict):
+        raise ScholarlyError("openalex", "invalid_response", "The service returned an invalid record.")
+    location = record.get("best_oa_location") or {}
+    if not isinstance(location, dict):
+        location = {}
+    authors = []
+    for authorship in record.get("authorships") or []:
+        author = authorship.get("author") or {} if isinstance(authorship, dict) else {}
+        if isinstance(author, dict) and author.get("display_name"):
+            authors.append(author["display_name"])
+    return {"source": "openalex", "source_id": record.get("id"),
+            "title": record.get("display_name") or record.get("title"),
+            "authors": authors, "year": record.get("publication_year"),
+            "doi": _maybe_doi(record.get("doi")),
+            "url": location.get("landing_page_url") or record.get("id"),
+            "abstract": _openalex_abstract(record.get("abstract_inverted_index")),
+            "pdf_url": location.get("pdf_url"), "source_record": record}
+
+
+def related_openalex(work_id, direction="references", limit=10, api_key=None):
+    """Read one direction of OpenAlex citation relations using the shared cache and budget.
+
+    ``references`` returns the selected work's cited work identifiers only. This
+    uses one request and does not imply that those works' metadata was retrieved.
+    ``cited_by`` returns bibliographic metadata for works citing the selected work.
+    """
+    work_id = normalize_openalex_work_id(work_id)
+    if direction not in {"references", "cited_by"}:
+        raise ValueError("direction must be references or cited_by")
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 25:
+        raise ValueError("limit must be an integer from 1 to 25")
+    if api_key is None:
+        api_key = openalex_key()
+    key = ("related", work_id, direction, limit)
+    cached = _cache_get(key)
+    if cached is not None:
+        return cached
+    headers = {"Authorization": "Bearer " + api_key} if api_key else None
+    if direction == "references":
+        url = "https://api.openalex.org/works/{}?{}".format(
+            work_id, urlencode({"select": "id,referenced_works"}))
+        record = _json("openalex", _get("openalex", url, headers, allow_redirects=False))
+        references = record.get("referenced_works")
+        if not isinstance(references, list):
+            raise ScholarlyError("openalex", "invalid_response", "The service returned an invalid reference list.")
+        results = []
+        seen = set()
+        for value in references:
+            try:
+                reference_id = normalize_openalex_work_id(value) if isinstance(value, str) else None
+            except ValueError:
+                reference_id = None
+            if not reference_id:
+                raise ScholarlyError("openalex", "invalid_response", "The service returned an invalid reference identifier.")
+            if reference_id not in seen:
+                seen.add(reference_id)
+                results.append({"source": "openalex", "source_id": "https://openalex.org/" + reference_id,
+                                "evidence_level": "reference_identifier"})
+                if len(results) >= limit:
+                    break
+        result = {"work_id": work_id, "direction": direction, "results": results}
+    else:
+        url = "https://api.openalex.org/works?" + urlencode({
+            "filter": "cites:" + work_id, "per-page": limit})
+        payload = _json("openalex", _get("openalex", url, headers, allow_redirects=False))
+        records = payload.get("results")
+        if not isinstance(records, list):
+            raise ScholarlyError("openalex", "invalid_response", "The service returned an invalid results list.")
+        result = {"work_id": work_id, "direction": direction,
+                  "results": [_openalex_work_record(record) for record in records[:limit]]}
+    _cache_put(key, result)
+    return result
 
 
 def search_arxiv(query, limit=10):

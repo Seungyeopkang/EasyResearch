@@ -3,13 +3,36 @@ __pycache__/
 *$py.class
 .pytest_cache/
 .venv/
+# Local Claude settings, launchers, and session state
+.claude/*.local.json
+.claude/launch.json
+.claude/.credentials.json
+.claude/credentials.json
+.claude/history.jsonl
+.claude/projects/
+.claude/sessions/
 node_modules/
 apps/web/dist/
+
+# Local research data, credentials, and exported libraries
 data/
 .pdf-evaluation-temp/
 .env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
 *.sqlite3-wal
 *.sqlite3-shm
+*.sqlite3-journal
+easyresearch-backup*.zip
+easyresearch-obsidian*.zip
+
 .coverage
 htmlcov/
 *.log

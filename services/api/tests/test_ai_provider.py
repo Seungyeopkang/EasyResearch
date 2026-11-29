@@ -1,4 +1,4 @@
-"""AI provider settings, preview hash gate, key secrecy, schema v7 migration and purge."""
+"""AI provider settings, preview hash gate, key secrecy, schema migration and purge."""
 import json
 import os
 import sqlite3
@@ -211,7 +211,7 @@ class ProviderTests(unittest.TestCase):
         self.assertTrue(block.endswith("</document>"))
 
 
-class SchemaV7Tests(unittest.TestCase):
+class SchemaV8MigrationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.env = patch.dict(os.environ, {"EASYRESEARCH_DATA_DIR": self.temp.name})
@@ -221,7 +221,7 @@ class SchemaV7Tests(unittest.TestCase):
         self.env.stop()
         self.temp.cleanup()
 
-    def test_v6_database_migrates_to_v7_keeping_rows(self):
+    def test_v6_database_migrates_to_current_schema_keeping_rows(self):
         db = Path(self.temp.name) / "library.sqlite3"
         with closing(sqlite3.connect(str(db))) as con:
             con.executescript(storage.SCHEMA_V6)
@@ -231,13 +231,15 @@ class SchemaV7Tests(unittest.TestCase):
             con.commit()
         storage.init_db()
         with closing(sqlite3.connect(str(db))) as con:
-            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 7)
+            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], storage.SCHEMA_VERSION)
             self.assertEqual(con.execute("SELECT name FROM projects").fetchone()[0], "기존 프로젝트")
             self.assertEqual(con.execute("SELECT title FROM papers").fetchone()[0], "기존 논문")
             tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             storage.validate_schema_connection(con)
         self.assertTrue({"paper_profiles", "paper_links", "research_gaps", "chat_threads", "chat_messages",
                          "research_runs", "research_steps"} <= tables)
+        self.assertTrue({"research_cycles", "cycle_events", "failure_ledger", "lessons", "gate_policy",
+                         "experiment_plans", "experiment_plan_operations"} <= tables)
         snapshots = list((Path(self.temp.name) / "migration-backups").glob("*.sqlite3"))
         self.assertEqual(len(snapshots), 1)
 

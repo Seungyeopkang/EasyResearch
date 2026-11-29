@@ -1,9 +1,10 @@
 import * as research from '/assets/research.js';
+import {showClaudeResearch} from '/assets/claude-research.js';
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const state = {view:'library', projects:[], projectId:'', papers:[], paper:null, page:1, results:[], analysis:null, ideas:[], experiments:[], drafts:{}, zooms:{}, libraryPapers:[], categories:[], libFilter:{category:''}, viewer:null, readerGeneration:0, selectionText:'', progressTimer:null, pageText:null, translationRun:null};
-const names = {library:'내 서재',search:'논문 찾기',categories:'분야',overview:'프로젝트 개요',analysis:'분석과 비교',ideas:'아이디어',experiments:'실험',...research.VIEW_NAMES};
+const names = {library:'내 서재',search:'논문 찾기',categories:'분야',overview:'프로젝트 개요',analysis:'분석과 비교',ideas:'아이디어',experiments:'실험','claude-research':'Claude 연구·승인',...research.VIEW_NAMES};
 // Context object for research.js: it uses these helpers and never imports app.js.
 function researchContext(){return {api,post,esc,$,$$,notify,error,modal,heading,empty,state,names,paperTitle,openPaper:(id,page)=>openPaper(id,page),gotoPage:n=>gotoPage(n),currentPaperId:()=>state.paper?.id??null,refreshLibrary,refreshCategories,refreshProjects,navigate:view=>{if(state.paper)import('/assets/pdf-viewer.js').then(v=>v.closePdfViewer()).catch(()=>{});state.view=view;state.paper=null;return render()}}}
 const TRANSLATE_LABELS = {available:'이 기기에서 바로 번역할 수 있습니다.',downloadable:'번역 모델을 처음 한 번 내려받아야 합니다. 번역을 누르면 내려받기가 시작됩니다.',downloading:'번역 모델을 내려받는 중입니다. 완료된 뒤 다시 번역하세요.',unavailable:'이 기기에서는 영어에서 한국어로 번역할 수 없습니다.',unsupported:'Chrome 138 이상 또는 지원되는 Edge에서 열어 주세요.',timeout:'이 브라우저는 번역 기능에 응답하지 않습니다. 앱 안의 미리보기 창 등 일부 브라우저는 기기 내 번역 모델을 받지 못합니다. 일반 Chrome 138 이상에서 열어 주세요.'};
@@ -640,6 +641,7 @@ async function render(){
     else if(state.view==='research-chat')await research.showChat(researchContext());
     else if(state.view==='gaps')await research.showGaps(researchContext());
     else if(state.view==='research-loop')await research.showResearchLoop(researchContext());
+    else if(state.view==='claude-research')await showClaudeResearch(researchContext(), state.approvalId, state.cycleId);
     else if(state.view==='graph')await research.showGraph(researchContext());
     else if(state.view==='ai-settings')await research.showAISettings(researchContext());
     else await showExperiments();
@@ -647,7 +649,7 @@ async function render(){
 }
 
 $('#project-select').onchange=async e=>{if(state.paper)import('/assets/pdf-viewer.js').then(v=>v.closePdfViewer());state.projectId=e.target.value;localStorage.setItem('easyresearch-project',state.projectId);state.paper=null;syncProjects();await render()};
-$$('.nav').forEach(b=>b.onclick=()=>{if(state.paper)import('/assets/pdf-viewer.js').then(v=>v.closePdfViewer());state.view=b.dataset.view;state.paper=null;render()});
+$$('.nav').forEach(b=>b.onclick=()=>{if(state.paper)import('/assets/pdf-viewer.js').then(v=>v.closePdfViewer());if(location.hash.startsWith('#/claude-research'))history.replaceState(null,'',location.pathname+location.search);state.approvalId=null;state.cycleId=null;state.view=b.dataset.view;state.paper=null;render()});
 $('#new-project').onclick=()=>{modal(`<div class="modal-head"><h2>프로젝트 만들기</h2><button class="close" aria-label="닫기">×</button></div><form id="project-form"><div class="form-group"><label class="label" for="project-name">이름</label><input id="project-name" required maxlength="200"></div><div class="form-group"><label class="label" for="project-description">설명 <span class="muted">선택</span></label><textarea id="project-description"></textarea></div><div class="actions"><button class="primary">만들기</button></div></form>`);$('#project-form').onsubmit=async e=>{e.preventDefault();const btn=$('button',e.target);btn.disabled=true;try{const p=await post('/api/projects',{name:$('#project-name').value.trim(),description:$('#project-description').value.trim()});state.projectId=p.id;localStorage.setItem('easyresearch-project',state.projectId);await refreshProjects();$('#modal').close();state.view='library';await render();notify('프로젝트를 만들었습니다.')}catch(err){error(err)}finally{btn.disabled=false}}};
 $('#edit-project').onclick=()=>{const project=state.projects.find(p=>p.id===state.projectId);if(!project)return;modal(`<div class="modal-head"><h2>프로젝트 수정</h2><button class="close" aria-label="닫기">×</button></div><form id="project-edit-form"><div class="form-group"><label class="label" for="project-edit-name">이름</label><input id="project-edit-name" required maxlength="200" value="${esc(project.name)}"></div><div class="form-group"><label class="label" for="project-edit-description">설명</label><textarea id="project-edit-description">${esc(project.description||'')}</textarea></div><div class="actions"><button class="primary" type="submit">저장</button></div></form>`);$('#project-edit-form').onsubmit=async e=>{e.preventDefault();const btn=$('button[type=submit]',e.target);btn.disabled=true;try{await api(`/api/projects/${encodeURIComponent(project.id)}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('#project-edit-name').value.trim(),description:$('#project-edit-description').value.trim()})});await refreshProjects();$('#modal').close();await render();notify('프로젝트를 수정했습니다.')}catch(err){error(err)}finally{btn.disabled=false}}};
 $('#delete-project').onclick=async()=>{const project=state.projects.find(p=>p.id===state.projectId);if(!project||!confirm(`“${project.name}” 프로젝트를 휴지통으로 이동할까요? 프로젝트 연결과 메모는 복구할 수 있고, 논문과 PDF는 보존됩니다.`))return;try{await api(`/api/projects/${encodeURIComponent(project.id)}`,{method:'DELETE'});state.projectId='';state.paper=null;localStorage.removeItem('easyresearch-project');await refreshProjects();await render();notify('프로젝트를 휴지통으로 이동했습니다.')}catch(err){error(err)}};
@@ -730,6 +732,13 @@ function parsePaperHash(hash){
   return {paperId,projectId,page};
 }
 async function openDeepLink(hash){
+  const approval = /^#\/claude-research(?:\/([0-9a-f-]{36}))?$/.exec(hash);
+  const cycle = /^#\/claude-research\/cycle\/([0-9a-f-]{36})$/.exec(hash);
+  if(approval || cycle){
+    if(state.paper)import('/assets/pdf-viewer.js').then(v=>v.closePdfViewer()).catch(()=>{});
+    state.paper=null;state.view='claude-research';state.approvalId=approval?.[1]||null;state.cycleId=cycle?.[1]||null;
+    return render();
+  }
   const link=parsePaperHash(hash);if(!link)return;
   if(link.error){notify(link.error,'error');return}
   // The project parameter is optional and kept for older links; the paper opens either way.

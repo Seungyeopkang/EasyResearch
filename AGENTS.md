@@ -195,3 +195,8 @@ If evidence is incomplete, continue the work or report `BLOCKED`.
 - Review backup format and restore compatibility whenever database schema changes. Preserve the original library when restoring; do not use it for experiments.
 - For local PDF, evidence, and library work, check `docs/pdf-library-milestones.md`, `README.md`, and `docs/implementation-status.md` for scope and constraints.
 - Run relevant tests in temporary data folders. When external network, OCR, Docker, or authentication is unavailable, distinguish mocked validation from real verification.
+
+## Claude Code research roles
+
+- The roles above govern repository development. For research sessions, `CLAUDE.md` is the entry point and the `research-lead` main-session role coordinates six Claude research workers in `.claude/agents/`.
+- Follow the milestone and validation contract in `docs/exec-plans/active/006-claude-code-research-system.md`. Research workers return evidence and drafts to the lead. The lead obtains user approval before using a draft-write tool.

@@ -13,7 +13,7 @@ from typing import Iterator, Optional
 
 
 ROOT = Path(__file__).resolve().parents[3]
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 _server_lock = None
 
 
@@ -302,8 +302,92 @@ CREATE TABLE IF NOT EXISTS research_steps (
 );
 """
 SCHEMA_V7 = SCHEMA_V6 + SCHEMA_V7_ADDITIONS
-SCHEMA = SCHEMA_V7
-SCHEMAS = {1: SCHEMA_V1, 2: SCHEMA_V2, 3: SCHEMA_V3, 4: SCHEMA_V4, 5: SCHEMA_V5, 6: SCHEMA_V6, 7: SCHEMA_V7}
+# v8: resumable research-cycle records. SCHEMA_V7 above is retained byte-for-byte
+# as the immutable migration and backup-validation reference for older libraries.
+SCHEMA_V8_ADDITIONS = """
+CREATE TABLE IF NOT EXISTS research_cycles (
+ id TEXT PRIMARY KEY, operation_id TEXT NOT NULL UNIQUE, request_hash TEXT NOT NULL,
+ project_id TEXT REFERENCES projects(id) ON DELETE SET NULL, topic TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','completed','paused','cancelled')),
+ current_stage TEXT NOT NULL DEFAULT 'planning' CHECK(current_stage IN
+  ('planning','literature_search','close_reading','hypothesis','verification','contribution','experiment_plan','report','lessons')),
+ revision INTEGER NOT NULL DEFAULT 0 CHECK(revision >= 0),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_research_cycles_project ON research_cycles(project_id,updated_at);
+CREATE TABLE IF NOT EXISTS cycle_events (
+ id TEXT PRIMARY KEY, cycle_id TEXT NOT NULL REFERENCES research_cycles(id) ON DELETE CASCADE,
+ operation_id TEXT NOT NULL, request_hash TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision > 0),
+ stage TEXT NOT NULL CHECK(stage IN
+  ('planning','literature_search','close_reading','hypothesis','verification','contribution','experiment_plan','report','lessons')),
+ kind TEXT NOT NULL, artifact_json TEXT NOT NULL DEFAULT '{}',
+ status TEXT CHECK(status IS NULL OR status IN ('recorded','draft','candidate','pass','revise','reject','approved','completed','paused')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(cycle_id,operation_id), UNIQUE(cycle_id,revision)
+);
+CREATE INDEX IF NOT EXISTS idx_cycle_events_order ON cycle_events(cycle_id,revision);
+CREATE TRIGGER IF NOT EXISTS trg_cycle_events_no_update BEFORE UPDATE ON cycle_events
+ BEGIN SELECT RAISE(ABORT,'cycle_events are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS trg_cycle_events_no_delete BEFORE DELETE ON cycle_events
+ BEGIN SELECT RAISE(ABORT,'cycle_events are append-only'); END;
+CREATE TABLE IF NOT EXISTS failure_ledger (
+ id TEXT PRIMARY KEY, cycle_id TEXT NOT NULL REFERENCES research_cycles(id) ON DELETE CASCADE,
+ operation_id TEXT NOT NULL, request_hash TEXT NOT NULL,
+ action TEXT NOT NULL CHECK(action IN ('record','release')), failure_id TEXT NOT NULL,
+ reason_code TEXT, evidence_json TEXT, expires_at TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(cycle_id,operation_id)
+);
+CREATE INDEX IF NOT EXISTS idx_failure_ledger_cycle ON failure_ledger(cycle_id,created_at,id);
+CREATE TRIGGER IF NOT EXISTS trg_failure_ledger_no_update BEFORE UPDATE ON failure_ledger
+ BEGIN SELECT RAISE(ABORT,'failure_ledger is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS trg_failure_ledger_no_delete BEFORE DELETE ON failure_ledger
+ BEGIN SELECT RAISE(ABORT,'failure_ledger is append-only'); END;
+CREATE TABLE IF NOT EXISTS lessons (
+ id TEXT PRIMARY KEY, cycle_id TEXT NOT NULL REFERENCES research_cycles(id) ON DELETE CASCADE,
+ operation_id TEXT NOT NULL, request_hash TEXT NOT NULL, pattern TEXT NOT NULL,
+ lesson TEXT NOT NULL, evidence_json TEXT NOT NULL DEFAULT '{}',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(cycle_id,operation_id)
+);
+CREATE INDEX IF NOT EXISTS idx_lessons_cycle ON lessons(cycle_id,created_at,id);
+CREATE TRIGGER IF NOT EXISTS trg_lessons_no_update BEFORE UPDATE ON lessons
+ BEGIN SELECT RAISE(ABORT,'lessons are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS trg_lessons_no_delete BEFORE DELETE ON lessons
+ BEGIN SELECT RAISE(ABORT,'lessons are append-only'); END;
+CREATE TABLE IF NOT EXISTS gate_policy (
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+ mode TEXT NOT NULL CHECK(mode IN ('careful','normal','mostly_automatic')),
+ overrides_json TEXT NOT NULL DEFAULT '{}',
+ library_export_consent INTEGER NOT NULL DEFAULT 1 CHECK(library_export_consent=1),
+ revision INTEGER NOT NULL DEFAULT 0 CHECK(revision >= 0),
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS experiment_plans (
+ id TEXT PRIMARY KEY, cycle_id TEXT NOT NULL UNIQUE REFERENCES research_cycles(id) ON DELETE CASCADE,
+ plan_json TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision > 0),
+ locked INTEGER NOT NULL DEFAULT 0 CHECK(locked IN (0,1)), plan_hash TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK((locked=0 AND plan_hash IS NULL) OR (locked=1 AND length(plan_hash)=64))
+);
+CREATE TRIGGER IF NOT EXISTS trg_experiment_plans_locked_immutable BEFORE UPDATE ON experiment_plans
+ WHEN OLD.locked=1 BEGIN SELECT RAISE(ABORT,'locked experiment plans are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS trg_experiment_plans_no_delete BEFORE DELETE ON experiment_plans
+ BEGIN SELECT RAISE(ABORT,'experiment plans cannot be deleted'); END;
+CREATE TABLE IF NOT EXISTS experiment_plan_operations (
+ cycle_id TEXT NOT NULL REFERENCES research_cycles(id) ON DELETE CASCADE,
+ operation_id TEXT NOT NULL, request_hash TEXT NOT NULL, response_json TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(cycle_id,operation_id)
+);
+CREATE TRIGGER IF NOT EXISTS trg_experiment_plan_operations_no_update BEFORE UPDATE ON experiment_plan_operations
+ BEGIN SELECT RAISE(ABORT,'experiment plan operations are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS trg_experiment_plan_operations_no_delete BEFORE DELETE ON experiment_plan_operations
+ BEGIN SELECT RAISE(ABORT,'experiment plan operations are append-only'); END;
+"""
+SCHEMA_V8 = SCHEMA_V7 + SCHEMA_V8_ADDITIONS
+SCHEMA = SCHEMA_V8
+SCHEMAS = {1: SCHEMA_V1, 2: SCHEMA_V2, 3: SCHEMA_V3, 4: SCHEMA_V4, 5: SCHEMA_V5, 6: SCHEMA_V6, 7: SCHEMA_V7, 8: SCHEMA_V8}
 
 # Editable default categories. Only the seeding helper below reads this list.
 DEFAULT_CATEGORIES = [
@@ -438,7 +522,17 @@ def _migrate_v6_v7(con: sqlite3.Connection) -> None:
     _execute_schema(con, SCHEMA_V7_ADDITIONS)
 
 
-MIGRATIONS = {0: _migrate_unversioned_v1, 1: _migrate_v1_v2, 2: _migrate_v2_v3, 3: _migrate_v3_v4, 4: _migrate_v4_v5, 5: _migrate_v5_v6, 6: _migrate_v6_v7}
+def _seed_default_gate_policy(con: sqlite3.Connection) -> None:
+    con.execute("INSERT OR IGNORE INTO gate_policy(singleton,mode,overrides_json,library_export_consent,revision) VALUES(1,'normal','{}',1,0)")
+
+
+def _migrate_v7_v8(con: sqlite3.Connection) -> None:
+    # Additive only: v7 records, hashes, and all PDF references remain untouched.
+    _execute_schema(con, SCHEMA_V8_ADDITIONS)
+    _seed_default_gate_policy(con)
+
+
+MIGRATIONS = {0: _migrate_unversioned_v1, 1: _migrate_v1_v2, 2: _migrate_v2_v3, 3: _migrate_v3_v4, 4: _migrate_v4_v5, 5: _migrate_v5_v6, 6: _migrate_v6_v7, 7: _migrate_v7_v8}
 
 
 def _migrate_connection(con: sqlite3.Connection, *, allow_extra: bool = False) -> dict:
@@ -548,6 +642,7 @@ def init_db() -> None:
             try:
                 _execute_schema(con)
                 _seed_default_categories(con)
+                _seed_default_gate_policy(con)
                 con.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
                 validate_schema_connection(con)
                 con.commit()

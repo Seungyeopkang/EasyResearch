@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "faithful",
+      "title": "Old Faithful eruption durations",
+      "source": {
+        "pdf_url": "https://www2.cs.uh.edu/~ceick/UDM/OFFE.pdf",
+        "pdf_sha256": "32719a8f429face7d9fe90462ca1a5bf29426ef274c5d6ba8a53f63660e6bf7f",
+        "pdf_page": 2,
+        "printed_page": 357,
+        "doi": "10.2307/2347385",
+        "quote": "The data consist of 299 pairs of measurements",
+        "supported_claim": "Azzalini and Bowman report 299 pairs of measurements in the data they analyze.",
+        "unsupported_claim": "Azzalini and Bowman report that the analyzed series contains 272 eruption pairs."
+      },
+      "dataset": {
+        "documentation_url": "https://stat.ethz.ch/R-manual/R-patched/library/datasets/html/faithful.html",
+        "csv_url": "https://vincentarelbundock.github.io/Rdatasets/csv/datasets/faithful.csv",
+        "csv_sha256": "5043db1e2c51c8e8fd67e0868c768ae589770cc76ad0ac0c5b7afd1fca31fc57",
+        "column": "eruptions",
+        "row_count": 272,
+        "units": "minutes",
+        "values": [3.6, 1.8, 3.333, 2.283, 4.533, 2.883, 4.7, 3.6, 1.95, 4.35, 1.833, 3.917]
+      },
+      "seed": 7,
+      "threshold": 1.5
+    },
+    {
+      "id": "iris",
+      "title": "Fisher's iris measurements",
+      "source": {
+        "pdf_url": "https://lgross.utk.edu/Math589Fall2020/RAFisher1936measurementsFlowerTaxa.pdf",
+        "pdf_sha256": "d3a49aaa4f2d283931544f58cb12b1174f537642b83def7ae9119a1d8717b740",
+        "pdf_page": 2,
+        "printed_page": 179,
+        "doi": "10.1111/j.1469-1809.1936.tb02137.x",
+        "quote": "fifty plants each of the two species",
+        "supported_claim": "Fisher reports that Table I covers fifty plants each from two species.",
+        "unsupported_claim": "Fisher reports that Table I covers fifty plants total from two species."
+      },
+      "dataset": {
+        "documentation_url": "https://stat.ethz.ch/R-manual/R-patched/library/datasets/html/iris.html",
+        "csv_url": "https://vincentarelbundock.github.io/Rdatasets/csv/datasets/iris.csv",
+        "csv_sha256": "398fadb8f48750d386d670e0b15c65944919682373bcaba59650c33eb5474362",
+        "column": "Sepal.Length",
+        "row_count": 150,
+        "units": "cm",
+        "values": [5.1, 4.9, 4.7, 4.6, 5.0, 5.4, 4.6, 5.0, 4.4, 4.9, 5.4, 4.8]
+      },
+      "seed": 7,
+      "threshold": 1.0
+    },
+    {
+      "id": "anscombe",
+      "title": "Anscombe's quartet, response series 1",
+      "source": {
+        "pdf_url": "https://garstats.files.wordpress.com/2016/08/anscombe-as-1973.pdf",
+        "pdf_sha256": "9a25fa4bff9a6baa17d3089b642043fee8eaac28df1ff3db4fced60ee4c24211",
+        "pdf_page": 4,
+        "printed_page": 19,
+        "doi": "10.1080/00031305.1973.10478966",
+        "quote": "Each of the four data sets yields the same standard output from a typical regression program",
+        "supported_claim": "Anscombe says the four datasets produce the same standard regression output.",
+        "unsupported_claim": "Anscombe's four datasets contain identical point-by-point observations."
+      },
+      "dataset": {
+        "documentation_url": "https://stat.ethz.ch/R-manual/R-patched/library/datasets/html/anscombe.html",
+        "csv_url": "https://vincentarelbundock.github.io/Rdatasets/csv/datasets/anscombe.csv",
+        "csv_sha256": "02a87e7348a05d2fc235e79e6bd89a9e279110d9398e98e32975d82323eb535c",
+        "column": "y1",
+        "row_count": 11,
+        "units": "unspecified constructed numeric values",
+        "values": [8.04, 6.95, 7.58, 8.81, 8.33, 9.96, 7.24, 4.26, 10.84, 4.82, 5.68]
+      },
+      "seed": 7,
+      "threshold": 3.0
+    }
+  ]
+}

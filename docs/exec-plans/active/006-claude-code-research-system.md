@@ -1,12 +1,318 @@
 # ExecPlan 006: Claude Code 기반 연구 시스템 (역할 분담, 검증자, 재귀 개선)
 
-- 상태: **설계 · 사용자 확인 대기**
+- 상태: **M1·M2·M3 PASS · M4 기능 PASS · M5 완료(PASS) · M4 실제 모델 A/B 보류** (2026-11-28)
+- 후속 개발은 [ExecPlan 011](../completed/011-research-usability-and-manuscript.md)에 기록했다. 사용자 검토 복구·종료, Claude 시작과 승인 흐름, 원고 초안은 통합 검증을 통과했다. 실제 구독 모델의 연구 주기와 원고 품질 비교가 남았다.
+- 실제 구독 모델의 첫 공개 주제 검증은 [ExecPlan 012](012-live-claude-research-smoke.md)에 기록했다. 실제 Claude의 시작·승인·재계획과 근거 부족 판정을 확인했다. 별도 기술 검증으로 CPU 결과와 Claude 보고·원고를 대조했다.
 - 크기: Large
   - 범위: 에이전트 구성, MCP 확장, 스키마 v8, 승인 정책, 재귀 개선.
 - 근거:
-  - [오케스트레이션 검증](../../research/orchestration-review.md)
+  - [오케스트레이션 검증](../../research/orchestration-review.md), [2026-11-27 자동 연구 조사](../../research/automated-research-update-2026-11-27.md)
   - 조사 보고서 [J 재귀 개선](../../research/raw/J-recursive-self-improvement.md), [K 실험 자동화](../../research/raw/K-experiment-automation.md), [L Claude Code 연구 루프](../../research/raw/L-research-loop-orchestration-claude-code.md)
   - Claude Code 공식 문서 (2026-11-10에 직접 받아 확인): sub-agents, skills, hooks, mcp, memory
+
+## M1 실행 계획 (2026-11-27)
+
+### 목표와 범위
+
+Claude Code에 프로젝트 연구 역할과 스킬을 등록하고, 현재 EasyResearch stdio MCP를 사용해 격리된 서재에서 읽기와 초안 저장을 검증한다. 최근 자동 연구 논문과 기존 구현을 독립적으로 검토해 역할별 지시와 후속 설계에 반영한다. 스키마 v8, 신규 문헌 검색 및 원문 대조 API, 주기 저장, 자동 판정, 사용자 데이터의 전송 승인 화면은 M2 이후 범위다.
+
+### 수용 기준
+
+- M1.1 `research-lead`를 메인 세션으로 실행할 수 있고, 문헌 탐색·정밀 읽기·가설·검증·인용·교훈의 여섯 작업자와 이전 스킬의 프로젝트 설치본이 인식된다. 사용 가능한 도구 이름은 현재 서버와 일치한다.
+- M1.2 작업자는 로컬 MCP 읽기만 사용하며, 셸·웹·하위 위임·초안 저장에 접근할 수 없다. 총괄의 초안 저장은 명시적인 사람 확인을 거친다. 프로젝트 훅과 설정이 보호 경로에 대한 Claude Code 파일 도구 쓰기를 막는다. 보호 대상에는 데이터, 기본 지침, Claude 설정, 평가 코드 및 백업 코드를 포함한다.
+- M1.3 프로젝트 MCP는 범위를 지정하지 않은 상태에서는 서재 내용을 반환하지 않는다. 검증은 격리된 합성 서재에 한정한다. stdio를 통해 실제 도구 목록 조회, 서재 읽기, 초안 POST와 저장 결과를 확인한다. Claude Code 클라이언트 확인과 로컬 stdio 확인을 별도로 기록한다.
+- M1.4 기존 CLI 등록과 API의 호환성을 보존한다. 자동화된 구성·훅 검증과 기존 회귀 테스트를 실행하고, 누락 항목과 실제 환경 제한을 기록한다.
+
+### 작업과 검증
+
+- Sol은 범위·공식 Claude Code 계약 확인, 보호 설정과 MCP 연결의 통합, 최종 판정을 맡는다.
+- Luna 구현 작업자는 역할 파일과 프로젝트 스킬을 맡는다. Luna 검증 작업자는 테스트를 맡는다. 조사 작업자는 소스와 논문을 읽고 근거를 제출한다.
+- 설정·훅 단위 테스트와 API·MCP 회귀를 실행한 뒤, 설치된 Claude Code CLI와 Python MCP 클라이언트에서 사용할 수 있는 로컬 확인을 수행한다. 모델 검증에는 합성 데이터만 사용한다.
+
+### 진행과 결정
+
+- [x] (2026-11-27) M1 범위와 수용 기준을 정의하고 기존 구현 및 최근 논문 검토를 시작했다.
+- [x] (2026-11-27) 총괄 1개와 작업자 6개, 스킬 5개, 프로젝트 MCP, 보호 경로 훅을 구성했다. 쓰기 없는 갭 탐색과 명시적으로 호출하는 갭 저장을 분리했다.
+- [x] (2026-11-27) 선행 구현 검토와 자동 연구 72건 조사 결과를 반영했다. 작업자는 검색·페이지 범위를 기록하고, 인용 구절 일치와 주장 뒷받침을 따로 판단한다. 검증자는 최종 가설과 근거만 받고 실제 비교 기준과 반례를 확인한다.
+- [x] (2026-11-27) 통합 후 재점검했다. 권한을 우회하는 세션의 초안 쓰기, 스킬에서 주입되는 셸 명령, 다른 서재로 다시 연결하는 요청을 차단한다.
+- 11.1절에 따라 메인 역할 정의 1개와 실제 서브에이전트 6개를 등록한다. 기존 `AGENTS.md`의 개발 운영 계약을 유지하면서 Claude Code 진입점과 연구용 역할을 `CLAUDE.md`에 연결한다.
+- M1 브리지에는 기본 보관함으로의 연결을 열지 않는다. 확인된 격리 서재를 지정해야 한다. 범위 확인은 대상 검증이며, 실제 개인 자료의 전송 내용 미리보기 및 승인 기능은 M2 이후가 담당한다.
+- 프로젝트 브리지는 루프백의 사전 확인과 실제 작업에 동일한 연결을 쓰며, 연결이 닫히거나 응답이 리디렉션되면 종료한다. 기존 독립 설치는 계속 사용할 수 있다.
+- Claude Code 2.1.319는 `/agents`에서 편집 안내를 표시한다. 역할 등록은 CLI가 보낸 세션 초기화 목록으로 확인했다. 조건부 쓰기와 중첩 제한은 [권한](https://code.claude.com/docs/en/permissions), [훅](https://code.claude.com/docs/en/hooks), [서브에이전트](https://code.claude.com/docs/en/sub-agents) 계약을 사용한다.
+
+### 검증 증거, 차단 요소, 결과
+
+아래 명령과 확인은 저장소 루트에서 수행했다. API와 MCP의 실제 연결, API 회귀 및 네이티브 CLI는 각각 임시 보관함을 사용했다.
+
+| 검증 | 상태 | 범위 |
+| --- | --- | --- |
+| `python -B -m unittest discover -s tests` | 0, 66건 통과 | M1.1 역할·스킬 인벤토리, M1.2 권한·경로·Windows 정션, M1.3 서재 불일치·동일 연결·리디렉션 차단, M1.4 기존 MCP 회귀 |
+| `python -B -m unittest discover -s services/api/tests` | 0, 367건 중 366건 통과, 1건 건너뜀 | M1.4 서재, PDF·OCR, 기존 연구 루프, 백업·복원 등 기존 API 회귀 |
+| `python -B scripts/check_development_structure.py`, `git diff --check` | 각각 0 | M1.4 저장소 구조와 변경 파일 공백 검사 |
+| `claude plugin validate .claude/agents`, `claude plugin validate .claude/skills` | 각각 0 | M1.1 설치된 Claude Code 2.1.319의 역할·스킬 파일 검증 |
+| `services/mcp/.venv/Scripts/python.exe -B scripts/check_claude_mcp.py --api-python (Get-Command python).Source` | 0, MCP 프로토콜 `2025-11-25` | M1.3 Python 3.12.7 및 MCP 1.27.2 stdio에서 도구 14개(읽기 11, 초안 3), 응답 스키마, 합성 논문 조회, `origin=agent` 및 `status=draft` 프로필 저장 |
+| Claude Code 2.1.319 `claude -p --verbose --output-format stream-json --no-session-persistence --setting-sources project --agent research-lead` | 0 | M1.1 및 M1.3 기본 가상환경과 프로젝트 MCP를 사용했다. 초기화에서 역할 7개·스킬 5개를 감지했고, 총괄과 문헌 탐색 역할에서 합성 논문을 조회했다. 권한 응답이 없는 초안 요청은 거절됐다 |
+| 위 CLI에 `--input-format stream-json --permission-prompts host --permission-prompt-tool stdio --permission-mode default` 추가 | 0 | M1.2 및 M1.3 로컬 시험 호스트가 `can_use_tool`로 받은 합성 페이로드를 비교·승인한 뒤 초안 한 건 저장. 일반 세션의 보호 파일 쓰기는 권한 규칙으로 차단됐고, 두 번째 임시 구성에서 규칙을 제거해도 `PreToolUse` 훅이 차단함 |
+
+네이티브 CLI 검증은 쓰기 승인과 거절을 재현하는 로컬 Messages API 응답을 사용했다. 클라이언트, 훅, stdio 브리지, FastAPI, SQLite는 실제 런타임으로 실행했다. 기본 경로의 로컬 MCP 가상환경은 설치된 Python 3.12.7과 MCP 1.27.2를 이용해 마련했다. 보호 훅은 Claude Code 연구 역할과 파일 도구에 적용한다. 운영체제 차원의 파일 권한과 실제 모델의 학술 판단 품질은 별도 검증이다.
+
+Sol 판정은 **M1 PASS**다. 서재 본문 외부 전송 승인, 신규 검색·원문 대조 MCP, 연구 주기 상태는 M2 이후 작업으로 남아 있다. 전체 ExecPlan은 `active/`에 유지한다.
+
+## M2 실행 계획 (2026-11-27)
+
+### 목표와 범위
+
+Claude Code와 EasyResearch 사이에 승인된 OpenAlex 문헌 검색 및 인용 후보 조회, 보관된 물리 페이지의 인용 대조, 재개 가능한 연구 주기 저장을 연결한다. 사람이 로컬 앱에서 외부 목적지와 전송 전문을 확인한다. 기존 연구 루프, MCP 독립 사용과 백업 ZIP 형식을 유지한다. 자동 재계획·과학적 판정, 재귀 학습, 실험 실행은 M3 이후다.
+
+### 수용 기준
+
+- M2.1 OpenAlex 검색과 인용 조회는 정확한 외부 요청 범위가 승인되기 전 0회 호출한다. 기존 캐시·예산을 사용하고 결과의 식별자, 근거 수준, 빈 결과와 외부 오류를 구분한다.
+- M2.2 원문 대조는 1부터 세는 물리 페이지와 인접 페이지를 조회한다. 일치·정규화·모호·없음·본문 없음 및 실제 위치를 구분하며 PDF, OCR 기록, 근거를 수정하지 않는다.
+- M2.3 주기·단계 산출물은 SQLite v8에 원자적으로 추가되며 페이징, 멱등 재시도, 리비전 충돌, 이어하기에 필요한 단계와 근거를 제공한다. 실패·교훈은 추가 전용이고 실험 계획의 저장과 잠금을 지원한다. 자동 단계 실행은 도입하지 않는다.
+- M2.4 Claude에 제공되는 프로젝트 MCP의 개인 자료 응답은 로컬 미리보기의 동일한 스냅샷을 명시적 승인 후에만 한 번 공개한다. 거절·만료·프로세스 재시작·다른 세션·다른 해시에서 공개하지 않는다. 브라우저에서 키보드로 목록·전문·승인·거절을 이용한다. 승인 전에는 샘플, 출처 제목, 원문, 로컬 오류 상세를 모델에 보내지 않는다.
+- M2.5 역할은 필요한 도구만 사용한다. 상태 쓰기·되돌리기 판단은 메인 총괄에 두고, 검색과 근거 대조를 제한된 작업자에게 맡긴다. 앱 승인 도구는 사람만 쓴다. 도구의 범위와 비용, 영속성, 사용자 승인 대기 상태가 에이전트에게 드러난다.
+- M2.6 v7 이전 스냅샷을 남기고 v7 백업을 별도 폴더에서 v8로 복원한다. v8 ZIP 왕복에 주기·기존 논문과 원본 해시를 보존한다. 전송 대기 전문과 승인 비밀은 메모리에서만 관리하며 백업에 포함하지 않는다.
+
+### 작업 그래프와 검증
+
+- 저장소 담당 Luna는 v8 스키마, 주기·실패·교훈·실험 계획·정책 API를 구현한다. 문헌/MCP 담당 Luna는 로컬 원문 대조, OpenAlex 어댑터와 프로젝트 도구를 연결한다. Sol은 승인 API와 화면, Claude 역할 구성, 통합을 맡는다. 별도 검증 작업자는 관찰 가능한 계약과 기존 백업·복원 범위에 대해 테스트한다.
+- 승인 대기 상태는 서버 메모리의 한도·만료가 있는 소유자 연결 요청이다. Claude는 요청과 상태 확인만 할 수 있다. 브라우저는 수신처, 전문, 해시로 결정을 내린다. 외부 호출은 승인 토큰 소진과 동시에 한 번만 실행하고, 거절과 만료는 데이터를 반환하지 않는다.
+- 검증에서 OpenAlex는 합성 응답으로 실제 요청 경계를 확인한다. API, SQLite, 백업, MCP stdio, Claude Code와 웹 접근성은 가능한 실제 런타임과 임시 서재를 사용한다. 구현 뒤 역할·권한·프롬프트·오류 동작을 독립적으로 재검토한다.
+
+### 진행·결정·증거·차단
+
+- [x] (2026-11-27) M2 범위와 수용 기준을 정의했다.
+- [x] (2026-11-27) v8 이관과 주기 API, 문헌·인용·원문 도구, 로컬 승인 화면과 정책, 역할·스킬을 통합했다.
+- [x] (2026-11-27) [오케스트레이션과 AX 검토](../../research/claude-m2-orchestration-and-ax.md)를 기록했다. 총괄의 단일 직접 호출과 독립 작업자 위임을 구분하고, 범위가 겹치는 검색과 미리보기 재요청을 줄였다.
+- [x] (2026-11-27) 독립 재검토 결과를 반영하고 API·백업 복원·MCP·네이티브 Claude·브라우저를 다시 확인했다. Sol 판정은 M2 PASS다.
+
+### 결정
+
+- 개인 자료 미리보기는 로컬 앱이 정규화된 JSON 전문과 목적지를 묶어 해시를 계산한다. 대기 전문과 세션 권한은 SQLite나 ZIP에 기록하지 않는다. 전달은 같은 세션이 한 번만 요청할 수 있다. OpenAlex는 승인한 요청 URL만 사용하고 리디렉션을 따라가지 않는다.
+- 원문 대조의 기준은 저장된 추출 텍스트다. 일치하는 물리 페이지와 위치만 반환한다. 페이지 원문이나 OCR 전문은 별도 범위를 확인한다. 여러 페이지를 읽을 때 최대 여섯 페이지를 하나의 미리보기로 묶을 수 있다.
+- 문헌 탐색 작업자가 외부 검색을 담당한다. 검증자는 독립적으로 반증 질의를 구체화하고 총괄 또는 탐색 작업자에게 넘긴다. 총괄만 승인 결과와 쓰기 도구를 사용한다. 앱의 확인 정책은 현재 총괄이 참고할 설정이며, 정책 기반 자동 단계 집행은 M3에서 구현한다.
+- 통합 재검토에서 주기·교훈·실험 계획의 자유 텍스트를 비신뢰 데이터로 감싸고, 대조할 본문이 없을 때 인접 페이지에도 일치가 없으면 원문 미확보로 표시하도록 수정했다. [M2 오케스트레이션과 AX](../../research/claude-m2-orchestration-and-ax.md)
+- 실제 중첩 호출에서 작업자에 서버를 명시하면 MCP 도구 30개가 노출됐다. 작업자가 프로젝트 MCP를 상속하도록 변경하고, 호출 시 훅이 작업자별 허용 목록을 검사하게 했다. 탐색 작업자에 필요한 네 도구만 노출되고 실제 검색 승인 요청을 생성하는지 재검증했다. 동일 초에 추가된 실패·교훈의 조회 순서도 삽입 순서로 고정했다.
+
+### 검증 증거
+
+- 격리된 Uvicorn 서재와 실제 MCP 1.27.2 stdio에서 프로젝트 도구 목록, 정확한 전문 승인과 일회 전달, 기존 초안 저장, 주기 추가·조회, 원문 부재, OpenAlex 검색 거절을 확인했다. `services/mcp/.venv/Scripts/python.exe -B scripts/check_claude_mcp.py --api-python (Get-Command python).Source` 종료 코드는 0이다.
+- 설치된 Claude Code 2.1.319에서 프로젝트 등록, 역할 7개·스킬 6개, 탐색 역할의 도구 경계, 승인 전 제목 비공개, 승인 후 한 번의 반환 및 주기 저장을 확인했다. `claude -p --verbose --output-format stream-json --no-session-persistence --setting-sources project --agent research-lead`와 탐색 역할을 임시 구성에서 사용했다. CLI와 브리지는 실제로 실행했고 모델 Messages API는 로컬 합성 응답을 사용했다.
+- 브라우저에서 합성 요청 딥링크의 수신처와 전문을 확인했다. Tab 세 번과 Enter로 승인한 뒤 상태 안내와 새로고침 버튼으로 돌아가는 포커스를 확인했다. 키보드로 주기 상세를 열고 제목에 포커스가 놓이는 것을 확인했다. 승인한 자료는 로컬 API로 정확히 한 번 인출됐다.
+- 독립 AX 검토 뒤 미리보기의 SHA-256과 항상 확인하는 세 항목을 화면에 추가했다. 최종 브라우저 접근성 트리에서 미리보기의 수신처·해시·전문과 외부 전송·실험 계획 잠금·스킬 변경 안내가 모두 읽히는 것을 확인했다.
+- 저장소 루트에서 `python -B -m unittest discover -s services/api/tests`는 종료 0으로 389건 중 388건을 통과했고 1건을 건너뛰었다. `python -B -m unittest discover -s tests`는 종료 0으로 69건을 통과했다. M2 전용 API 22건이 모두 통과했다.
+- 임시 PDF·발췌가 있는 v7 ZIP을 검사하고 v8로 별도 복원했다. 원본 DB와 PDF 해시, 발췌를 보존했고 일반 시작 이관에서 v7 스냅샷을 생성했다. v8 주기·단계 기록을 ZIP으로 왕복 복원했고 승인 대기 전문은 ZIP에 포함되지 않았다. v7 이전 백업 회귀도 통과했다.
+- 네이티브 중첩 검증에서 `claude -p --agent research-lead --allowedTools Agent mcp__easyresearch__search_literature`로 실행한 총괄이 탐색 작업자 1개를 호출했다. 작업자는 MCP 도구 4개만 받고 승인 전 OpenAlex 요청을 준비했다. 승인, 역할 선언, 훅의 금지 경로와는 별도로 합성 세 페이지를 한 건으로 묶어 승인 요청을 3건에서 1건으로 줄이고 중복 요청 ID가 합쳐지는 것을 확인했다.
+- `node --check apps/web/app.js`, `node --check apps/web/claude-research.js`, `python -B scripts/check_development_structure.py`, `git diff --check`, Claude `plugin validate`의 agents·skills에서 각각 종료 0을 확인했다.
+
+### 결과와 남은 범위
+
+M2.1–M2.6은 합성 자료를 사용한 동작과 회귀 검증을 통과했다. OpenAlex 네트워크 응답과 Claude 모델의 답변은 모의했으며, 실제 서비스 연결이나 모델 품질 및 토큰 비용의 실측은 별도다. M3에서는 저장된 확인 정책을 자동 단계와 재계획에서 집행한다. 전체 ExecPlan은 M3 이후 작업을 이어갈 수 있도록 `active/`에 둔다.
+
+## M3 실행 계획
+
+M3는 Claude Code의 `/research`가 산출물을 제안하고, 앱의 상태 기계가 유효한 순서와 정책만 기록하는 연구 주기를 만든다. 승인·검색·PDF·실험 계획의 M2 경계를 사용한다. 기존 앱 연구 루프, 수동 M2 주기, SQLite v8 백업 형식을 보존한다. 실제 실험 실행, 스킬 재학습, 무인 모델 호출은 후속 범위다.
+
+### 수용 기준
+
+- M3.1 시작 시 저장된 기본 정책과 재정의를 주기에 고정한다. 계획·가설·기여·되돌리기·교훈의 확인 지점과 필수 실험 잠금을 코드로 검사한다. 승인 전에는 다음 단계로 전이할 수 없다. UI는 제안과 이유, 대상 단계, 미리보기 해시를 표시한다. 미리보기와 리비전이 일치하는 로컬 결정만 적용한다. 전송 동의는 M2 경계를 그대로 사용한다.
+- M3.2 승인 후 실제 검색이 성공한 증빙과 앱이 대조한 물리 PDF 페이지 근거를 사용한다. 자동 탈락 A1–A7과 검증자의 통과·보완·탈락을 기록한다. 통과에는 C1–C7의 근거, 가까운 선행 연구 세 편과의 차이, 반대 방향 검색, 같은 가설 카드에 대한 두 차례 판정이 필요하다. 원문 자료가 부족하거나 근거·검색 검증에 실패하면 문헌 탐색 또는 정밀 읽기로, 가설·기여에 결함이 있으면 가설 단계로 되돌린다. 같은 가설·사유의 반복과 가설당 2회·전체 10회 상한은 사람 검토로 전환한다.
+- M3.3 중단·재개, 승인 대기, 주기 재열기 및 서버 재시작에도 완료된 단계와 최신 리비전을 보존한다. 취소는 종결 상태다. 정확히 같은 작업 ID 재시도는 중복 산출물과 호출을 만들지 않는다. 기존 수동 경로로 관리되는 주기의 전이와 검증 관문을 우회할 수 없다.
+- M3.4 `/research`는 메인 총괄이 상태를 읽고 필요한 기존 역할만 호출하도록 한다. 승인 결정은 앱에서 하고, 비공개 주기의 외부 모델 조회는 기존 미리보기 승인으로 감싼다. 합성 주기에서 거절과 되돌리기, 중단·서버 재시작·재개, 완료를 재현한다.
+
+### 인터페이스·작업 그래프
+
+- Luna 엔진은 `services/api/app/research_workflow.py`와 필요한 `research_cycles.py`의 수동 쓰기 차단을 담당한다. 상태는 v8 이벤트 스트림에서 예약한 종류의 체크포인트로 저장한다. `GET /api/research-cycles/{id}/workflow`는 최신 상태, `POST`는 `{action,operation_id,expected_revision,artifact?,owner?}`를 받는다. 지원 작업은 `start`, `submit`, `pause`, `resume`, `cancel`이다. 로컬 `POST …/workflow/decision`은 `{operation_id,expected_revision,hash,decision}`을 받는다.
+- Sol은 v8과 호환되는 OpenAlex 검색 증빙, 기존 데이터 승인과의 연동, MCP·훅과 사용자 화면, `/research`를 담당한다. 별도 Luna 검증자는 정책 우회·도구 경계·재개·경합을 시험한다. 독립 검토자는 통합 후 역할과 보안 경계를 읽고 재현 가능한 결함을 보고한다.
+- `planning`은 `queries`, `literature_search`는 승인 후 성공한 `request_ids`, `close_reading`은 `citations` 객체 목록을 받는다. 인용은 `id,paper_id,page,quote`를 포함한다. `hypothesis`는 `hypothesis_id,claim,evidence_ids,metric,threshold`를 담는다. `verification`은 2회 판정을 구분하는 `evaluation_id`와 `verdict`, 통과 시 `threshold,criteria,nearest_prior_works,counter_search_queries,counter_search_request_ids`를 사용한다. `contribution`은 `summary`, `experiment_plan`은 M2 실험 계획 자료, `report`는 `summary`, `lessons`는 `lesson`을 담는다. 정확한 입력과 통과 기준은 API와 스킬에 기록한다.
+
+### 진행·검증 증거·차단
+
+- [x] M3 목표, 권한 경계와 검증 조건을 정했다.
+- [x] 앱에서 단계 승인 미리보기와 개별 주기 링크를 연결했다. 독립 검토에서 중단 중 중단 재요청, 거절된 가설 재사용, 실험 잠금 행 누락, 자동 교훈 게이트를 재현해 구현과 테스트에 반영한다.
+- [x] 공개 주제에서 검색→원문 대조→인용 오류 후 맞는 인용으로 보완→가설 탈락→되돌리기→반복 탈락 후 사람 검토를 확인했다.
+- [x] 상태 기계, UI와 Claude 연결 후 별도 검토와 통합 검증을 완료했다.
+
+### M3 결정 기록
+
+- 단계 승인과 외부 전송 동의를 분리한다. 보류된 단계 결정은 SQLite v8에 기록한다. 외부 전송 요청은 원래 세션에서 한 번 실행하며, 실행이 확인된 검색에서만 워크 ID를 받아 체크포인트에 남긴다.
+- A4는 해당 관리 주기의 가설 서명과 저장된 탈락 사유를 검사한다.
+- 같은 공개 주제에서도 실패 경로를 검증한다. 외부 요청에는 공개 질의만 담고, 별도 임시 보관함에서 공개 PDF를 추출한다. 검증자의 과학적 판단과 두 차례 판정의 신원은 앱이 인증할 수 없으므로 총괄이 작성자와 분리된 세션 두 개를 호출한다.
+
+### M3 공개 주제 실행
+
+저장소 루트에서 임시 보관함을 사용하는 `python -B -u -` API 통합 검사를 실행했다(exit 0). 외국어 어휘의 지연 회상에서 인출 연습과 재학습을 비교하는 공개 주제를 선택했다. 로컬 미리보기 승인으로 OpenAlex 질의 3회를 실행해 서로 다른 문헌 12편을 받았다. 공개 PDF를 실제로 파싱하고 물리 1쪽의 인용 대조와 SHA-256을 확인했다. 고의로 틀린 인용을 제출해 정밀 읽기에 머문 것을 확인하고 중단·재개한 뒤 수정했다. 이 연구가 이미 직접 비교를 다룬다는 수동 검증 의견으로 가설 단계에 되돌렸으며, 같은 가설과 탈락 이유를 반복 제출했을 때 사람 검토로 전환했다. [Karpicke와 Roediger의 공개 PDF](https://learninglab.psych.purdue.edu/downloads/2007/2007_Karpicke_Roediger_JML.pdf)
+
+### M3 검증 증거
+
+아래 명령은 저장소 루트에서 실행했다. 자료를 만드는 검사는 별도 임시 보관함을 사용했다.
+
+| 확인 | 명령 및 결과 | 수용 기준 |
+|---|---|---|
+| 별도 검증자 API | `python -B -m unittest discover -s services/api/tests -p test_research_m3_workflow.py`, exit 0, 16건 통과. 승인 및 거절, 역할 우회 차단, 실제 잠금, 재계획 상한, 재개, 작업 ID 재시도와 경합, v8 복원 포함. | M3.1–M3.4 |
+| 독립 검토 API | `python -B -` 인라인 TestClient, exit 0, 4건. C7의 반대 검색 증빙을 앱 재시작 및 세션 변경 뒤 재사용. 용량 상한에 가까운 상태를 중단·복구. 과거의 `workflow_v1` 이름 수동 이벤트를 읽고 재시도. 실험 계획 잠금과 자동 교훈을 한 번만 저장. | M3.1–M3.3 |
+| 프로젝트 MCP | `services/mcp/.venv/Scripts/python.exe -B scripts/check_claude_mcp.py --api-python (Get-Command python).Source`, exit 0, 읽기 11개 및 상태 변경 21개 등록. 별도 전송 승인과 관리 주기 시작·중단·재개 검증. | M3.1, M3.3–M3.4 |
+| Claude Code CLI | `python -B -` 인라인 임시 프로젝트에서 Claude CLI 2.1.319와 로컬 모의 모델 연결, exit 0. `/research` 등록과 메인 역할의 프로젝트 MCP 연결 확인. 별도 CLI 세션들에서 시작→승인 대기→중단→재개→로컬 승인 진행. | M3.3–M3.4 |
+| 접근성 | 브라우저 접근성 스냅샷과 Enter 입력으로 개별 주기 링크에서 제안·해시·승인 확인. 리비전 2→3 중단, 3→4 승인 대기로 재개, 4→5 승인 후 문헌 탐색. 상세 제목으로 포커스 복귀. `node --check`로 웹 모듈 2개 확인, exit 0. | M3.1, M3.3 |
+| 회귀 검사 | `python -B -m unittest discover -s services/api/tests -v`, exit 0, 404건 통과 및 1건 건너뜀(Windows 영어 OCR 언어 팩 미설치). `python -B -m unittest discover -s tests`, exit 0, 70건 통과. Claude `plugin validate .claude/agents`와 `plugin validate .claude/skills`, `git diff --check` 모두 exit 0. | M3.1–M3.4 |
+
+### M3 결과
+
+Sol 판정은 **PASS**다. 공개 주제에서 실제 OpenAlex·PDF를 사용해 탈락·재계획·중단과 재개를 확인했고, 성공 경로는 합성 자료로 잠금·보고·교훈까지 완료했다. 관리 주기와 승인 대기는 v8 백업에서 복원했다. Claude CLI 통합 검사는 모의 모델 응답을 사용했다. 실제 원격 Claude의 장시간 연구 품질과 비용은 별도 평가 항목이다. ExecPlan 006은 후속 마일스톤을 위해 `active/`에 둔다.
+
+## M4 실행 계획
+
+대규모 변경이다. 자동 연구에서 관찰한 실패와 교훈을 다음 연구의 검증·전달 지침 개선에 활용한다. 후보·평가·승인이 실제 실행 지침으로 이어지는 경계를 저장소와 로컬 앱에서 확인한다. 기존 SQLite v8의 설정 테이블을 사용하며 보관함 자료, 역할 권한, 평가 세트와 앱 코드를 런타임 개선 대상으로 삼지 않는다.
+
+### 수용 기준
+
+- M4.1 저장된 주기를 명시해 실패 코드·교훈과 불변 출처 ID를 근거로 제한된 개선 규칙 후보를 만든다. 비공개 원문 및 임의 지시문을 후보 실행 지침에 복사하지 않는다. 평가 전과 사용자 결정 전에는 현재 지침이 바뀌지 않는다.
+- M4.2 보호된 합성 주제 10–20개로 기존·후보의 블라인드 A/B를 같은 로컬 모델과 조건에서 실행한다. 정답은 피평가 모델과 연구 에이전트가 받는 입력과 분리한다. 평가 결과는 오류·퇴행·동률의 승격을 막고, 모델·세트·베이스라인·후보 해시와 점수·시간을 기록한다. 실제 모델 검증과 모의 통합 검증을 구분한다.
+- M4.3 로컬 앱에서 정확한 지침과 출처, 후보에 묶인 평가, 승인 해시를 확인할 수 있다. 승인, 거절, 동시 승인·재시도 및 베이스라인 변경을 검증한다. 현재 베이스라인과 일치하는 개선만 승인 후 지침으로 노출한다. Claude 메인 역할이 승인된 지침을 다음 `/research`의 계획과 해당 작업자 브리프에 사용한다. 제안자는 평가 원문에 접근하거나 적용할 수 없다.
+- M4.4 기존·후보의 평가 점수, 실패 유형, 모델 시간과 자동 연구 단계 처리 시간을 조건과 함께 기록한다. 자동 연구 체크포인트·정책·재계획·백업의 기존 테스트와 신규 평가·승인 통합 테스트를 실행한다.
+
+### 작업 그래프 및 설계 결정
+
+- 구현 Luna는 새 API 모듈에서 `settings` 네임스페이스의 원자적 제안·평가·승인·활성 지침을 담당한다. `GET/POST /api/research-improvements`로 목록·생성, `POST /{id}/evaluate`로 평가, `POST /{id}/decision`으로 해시가 묶인 승인·거절, `GET /active`로 적용할 지침을 제공한다. 평가 엔진 완료 뒤 실제 평가를 연결한다.
+- 평가 Luna는 보호된 합성 세트와 로컬 Ollama A/B 실행기를 담당한다. 같은 모델에 대해 구조화된 응답을 검증하고 항목별 정확도·퇴행과 시간·토큰을 기록한다. 실제 사용자 보관함이나 외부 API를 평가 입력으로 사용하지 않는다.
+- 검증 Luna는 API의 제안→평가→승인→활성 및 실패·경합·재시작·기존 DB 호환을 별도 구현으로 검증한다. Sol은 API 등록, 로컬 화면, MCP·훅·Claude 스킬 및 전 구간 성능 검증과 판정을 맡는다. 통합 뒤 독립 리뷰를 한다.
+- 기본 지침은 저장소의 스킬·역할 Markdown을 기준으로 해시를 잡는다. 채택한 규칙을 그 위에 실행 시 적용하므로 승인 경로는 소스 파일이나 도구 권한을 쓰지 않는다. 세트와 채점 기준은 모델이 보는 합성 주제에서 분리한다. 모델 선택과 성능 수치는 Claude Code 원격 모델 자체의 성능과 구분한다.
+
+### 진행·검증 증거·차단·결과
+
+- [x] 수용 기준, 보호 경계와 작업별 파일 책임을 정했다.
+- [x] 구현 후 평가·승인·적용을 서브에이전트와 독립 테스트로 검증했다.
+- [x] 자동 연구 단계 처리 시간과 전체 회귀 결과를 기록했다.
+- [ ] 사용자 GPU 작업이 끝난 환경에서 로컬 모델의 전후 품질 비교를 완료한다.
+
+### 자동 연구 처리 시간
+
+저장소 루트의 `python -B -u -`에서 `ResearchM3WorkflowTests.test_successful_workflow_requires_verified_search_quote_and_locked_plan`과 `test_verifier_rejection_rolls_back_and_repeated_hypothesis_reason_requires_review`를 각 12회 실행했다(exit 0). 단일 프로세스 TestClient, 매 회 임시 SQLite, 합성 PDF·모의 OpenAlex, 즉시 테스트 승인 조건이다. `time.perf_counter()`로 시나리오 전체와 요청을 계측했으며 p95는 올림 순위를 사용했다.
+
+| 구간 | 표본 | 중앙값 | p95 |
+|---|---:|---:|---:|
+| 시작·검색·검증 2회·승인·완료 시나리오 | 12 | 173.68ms | 212.37ms |
+| 검증 탈락·롤백·사람 검토 시나리오 | 12 | 141.18ms | 149.28ms |
+| 단계 제출 요청 | 216 | 5.19ms | 6.53ms |
+| 단계 승인 요청 | 60 | 5.68ms | 6.86ms |
+| 최신 체크포인트 조회 | 216 | 2.78ms | 3.39ms |
+| 승인 지침 조회 | 100 | 3.32ms | 3.72ms |
+
+승인 지침 조회는 모의 평가로 후보 하나를 승인한 임시 SQLite 보관함에서 `GET /api/research-improvements/active`로 10회 예열 후 100회를 측정했다(exit 0). 이 수치에는 모델 추론, 실제 검색 네트워크, 사람 승인 대기 시간이 들어가지 않는다.
+
+### M4 모델 평가와 승인 검증
+
+- `python -B -u -`로 임시 보관함에 M3 문헌 탐색 탈락(A3)을 실제로 기록하고 그 출처로 개선안을 만든 뒤, 설치된 Ollama `llama3-ko:latest`와 보호된 합성 사례 18개를 사용했다. 두 시도는 첫 모델 호출에서 각각 약 40초와 90초에 중단되었다. 두 번째 시도는 양쪽 컨텍스트를 4,096으로 동일하게 설정했다. 종료된 요청에는 모델 답변이 없었고, 앱은 승인에 필요한 해시를 발급하지 않았다. 사용자 GPU 작업과 시간이 겹쳤음을 확인해 추가 모델 실행을 중단했다.
+- 모의 모델의 개선·동률·퇴행을 각각 채점하고, 독립 테스트에서 사용자 승인 전 활성 지침, 잘못된 해시, 기준 변경과 평가 코드 변경, 중복 승인, 재시작, SQLite v8 저장을 확인했다. 평가에서 사용한 행동 문구 검사는 구조화된 판정과 근거 ID 검사를 보완한다.
+- 임시 보관함에서 모의 평가 결과로 브라우저 키보드 초안→A/B→정확한 해시 승인→활성화를 확인했다. 새로운 Claude CLI 2.1.319 세션에서 `/skill-eval-ab`이 등록되고, 프로젝트 MCP가 승인된 정형 지침만 반환하는 것을 로컬 모의 모델로 확인했다.
+
+독립 테스트 작성자와 검토자가 M3 체크포인트 식별 방식, 평가 코드 변경 후 승인, 평가 문구의 부정 표현, 승인 기록 없는 활성 지침을 각각 점검했다. 승인 원장과 활성 규칙의 연결, 채점 버전과 새 미리보기 해시, 긍정·부정 문구 판정은 회귀 검사에 포함했다. v8 백업을 별도 보관함으로 복원해 승인된 지침과 제안 ID를 확인했다.
+
+### M4 최종 회귀와 판정
+
+| 명령 | 결과 | 검증 범위 |
+|---|---|---|
+| `python -B -m unittest discover -s services/api/tests -p test_research_m4_improvements.py -v` | exit 0, 8건 통과 | M4 출처·평가 데이터 격리·동률·부정 표현·채점 버전·승인·동시성·재시작·v8 복원 |
+| `python -B -m unittest discover -s services/api/tests -v` | exit 0, 412건 통과·1건 건너뜀 | M4 통합, M3 연구 주기, 기존 로컬 API. Windows 영어 OCR 언어 팩 미설치로 1건 건너뜀. |
+| `python -B -m unittest discover -s tests` | exit 0, 71건 통과 | Claude 역할·도구 보호, 평가 데이터 접근 제어, 기존 MCP |
+| `services/mcp/.venv/Scripts/python.exe -B scripts/check_claude_mcp.py --api-python (Get-Command python).Source` | exit 0, 읽기 12개·상태 변경 22개 | 새 보관함 활성 지침 없음, 스킬 개선 초안 영수증, 기존 전송 확인 및 관리 주기 |
+| Claude `plugin validate .claude/agents`, `plugin validate .claude/skills`, JS `node --check`, `git diff --check` | 모두 exit 0 | 에이전트·스킬 선언, 변경 웹 모듈과 diff 검사 |
+
+Sol의 기능 판정은 **PASS**다. 보호된 합성 평가 세트 18개를 확인했고, 모의 응답으로 채점과 평가·승인·적용 경로를 검증했다. 두 가지 자동 연구 흐름에서 앱 처리 시간을 측정했다. 실제 모델의 전후 품질 비교는 사용자 GPU 사용 중에 중단되어 보류한다. 후속 마일스톤과 실측 항목이 남아 ExecPlan 006을 `active/`에 둔다.
+
+## M5 실행 계획
+
+사용자가 M5를 먼저 진행하도록 요청했다. 대규모 작업으로 분류한다. M3 잠금, 프로젝트 유무와 관계없는 연구 주기, 기존 고정 CPU 기준선 및 v8 백업을 연결한다. 현재 GPU 작업을 보존한다. 이 마일스톤의 실행 대상은 기존 신뢰된 평균 예측 기준선이며, 생성 코드·컨테이너·GPU 경로는 실행 환경 확인 이후 별도 범위다.
+
+### 수용 기준
+
+- M5.1 선택적인 `execution` 사양은 `kind: cpu_train_mean_v1`, 유한한 숫자 `values` 2–512개, 서로 다른 uint32 `seeds` 1–3개, `max_test_rmse` 수치 한도를 가진다. `test_rmse`를 명시한 잠금 계획의 실행 사양만 실행된다. 관리 주기에서 사양의 지표와 한도는 두 번 검증한 가설의 지표·한도와 일치한다. 구형 사양 없는 계획은 기존 해시·재시도·조회와 보고 진행을 보존한다.
+- M5.2 로컬 앱은 잠긴 계획·예정 입력·코드 해시를 미리보기로 보여 준다. 일치하는 `plan_hash`, `preview_hash`, 고유 `operation_id`를 가진 로컬 실행 요청만 허용한다. 모든 입력은 잠금 DB에서 읽으며 실행 요청으로 코드·데이터·시드·경로를 덮어쓸 수 없다. 단일 CPU 기준선만 호출한다. 동시 호출·중복 재시도·보관함 재시작이 새 실행을 몰래 만들지 않는다.
+- M5.3 성공·실패·중단 기록, 실행 ID, 계획·코드·데이터 해시, 시드별 RMSE와 환경·시간을 저장한다. 사전 지정 평균 RMSE 한도와 비교하고 단일 기준선 결과의 범위를 명시한다. 보관함 재시작·백업/복원 후 읽을 수 있다. 관리 주기의 실행 가능 계획을 보고할 때 완료된 시도 ID를 참조하며, 상태와 지표는 서버가 원장으로부터 가져온다. 기존 수동 실험 화면/API를 보존한다.
+- M5.4 앱의 **Claude 연구·승인**에서 직접 실행하고 기록을 확인한다. MCP에는 승인된 전송으로 읽는 결과 조회만 제공한다. 표본 숫자를 사용하는 실제 CPU 실험, 등록·잠금·실행·보고의 독립 테스트, 전체 회귀를 수행한다.
+
+### 작업 그래프와 설계
+
+- 실행 Luna는 새 `research_experiments.py` 안에서 v8 `settings`에 계획별 실행 기록을 보존한다. `GET/POST /api/research-cycles/{id}/experiment-runs`를 제공한다. `GET`의 `{preview,runs}`와 `POST`의 `{run,replayed}`를 앱이 사용한다. 바깥 트랜잭션에서 `experiment_runner.run_baseline`을 호출하고 결과를 원자적으로 보존한다. 관리 보고의 조회 함수 `reportable_run(con, cycle_id, plan_hash, run_id)`를 제공한다.
+- 계획 Luna는 `research_cycles.py`와 `research_workflow.py`의 사양·기존 해시·보고 계약을 맡는다. 실행 모듈과는 구조화된 입력 및 조회 계약을 사용한다. 검증 Luna는 격리된 임시 보관함의 실행·경합·백업을 독립 테스트한다. Sol은 API 등록, 앱·MCP·역할, 실제 CPU 실행과 통합 판정을 담당한다.
+- `wsl --status`는 현재 실행 환경에서 `Wsl/E_ACCESSDENIED`를 반환했다. `docker info --format '{{.ServerVersion}}'`는 엔진의 named pipe에 연결하지 못했다. 두 CLI는 설치되어 있다. 장치나 서비스를 시작하지 않고 고정 CPU 경로를 검증한다.
+
+### 진행·검증 증거·차단·결과
+
+- [x] 환경과 기존 CPU 기준선을 확인하고 수용 기준을 작성했다.
+- [x] CPU 실행의 구현, 독립 검토와 통합 검증을 완료했다.
+- [ ] WSL2·Docker 실행 환경을 확인하고 격리 실험을 별도 계획한다.
+
+### M5 실제 CPU 예시와 검토
+
+임시 SQLite 보관함의 잠긴 합성 계획으로 시드 `1, 7, 21`을 실제 CPU에서 실행했다. 저장소 루트의 `python -B -u -`에서 M5 통합 테스트 도우미로 계획 잠금, 실행 미리보기, 실제 실행 API를 호출했다(exit 0). 시드별 테스트 RMSE는 1.581139, 2.061553, 1.600781이며 평균 1.747824로 사전 한도 3.0을 충족했다. 이는 해당 데이터에 대한 훈련 평균 기준선 측정이다.
+
+독립 검토에서 동일한 계획 본문을 여러 주기에 잠가도 미리보기가 주기별 잠금 ID로 구분됨을 확인했다. M5 숫자 검증 오류가 JSON에 직렬화되도록 경로를 수정했다. 정상 실행의 RMSE·한도·데이터 해시·코드 해시를 각각 바꾼 합성 원장에서는 보고에 사용할 수 없음을 확인했다. Node 인라인 UI 검사에서 정확한 미리보기 전송, 통신 실패 시 동일 작업 ID 재시도, 결과 표시와 포커스를 확인했다(exit 0).
+
+### M5 최종 회귀와 판정
+
+| 저장소 루트의 확인 | 결과 |
+|---|---|
+| `python -B -m unittest discover -s services/api/tests -p test_research_m5_experiments.py -v` | exit 0, 9건 통과. 실제 CPU, 잠금·해시, 경합과 중단, 완료·실패·중단 보고, 이전 계획·v8 백업 복원. |
+| `python -B -m unittest discover -s services/api/tests -v` | exit 0, 421건 통과·1건 건너뜀. Windows 영어 OCR 언어 팩 미설치로 기존 1건 건너뜀. |
+| `python -B -m unittest discover -s tests` | exit 0, 72건 통과. MCP 데이터 전송에서 잠금 미리보기 값 생략 포함. |
+| `services/mcp/.venv/Scripts/python.exe -B scripts/check_claude_mcp.py --api-python (Get-Command python).Source` | exit 0. CPU 실제 실행 후 별도 승인으로 결과만 읽음. MCP 도구 35개. |
+| Claude 역할·스킬 `plugin validate`, 변경 JS `node --check`, `git diff --check` | exit 0. |
+
+Sol은 **M5 CPU 기준선 PASS**로 판정했다. 잠금 계획의 고정 평균 예측 기준선과 연구 보고, 복원 경로를 검증했다. 이어지는 Docker 검증 기록에 실제 컨테이너 실행 결과를 남겼다.
+
+## M5 WSL2·Docker 격리 실행 계획
+
+대규모 후속 작업이다. 사용자가 GPU를 사용하는 동안 잠금 계획에서 로컬 WSL2 Docker의 CPU 실험을 연결한다. 기존 고정 CPU 기준선, 수동 격리 API, v8 백업과 작업 ID의 호환성을 유지한다.
+
+### 수용 기준
+
+- M5.D1 실행 사양 `cpu_docker_predictions_v1`은 검토할 Python 본문, 로컬 불변 이미지 ID `sha256:…`, 2–512개의 유한한 숫자, 1–3개의 시드, 같은 `test_rmse` 한도와 최대 실행 시간을 잠근다. 기존 계획 검증과 관리 주기의 가설 지표·한도 확인을 재사용한다. UI 미리보기에서 코드·이미지·데이터·시간 한도와 해시를 확인한 뒤 같은 해시로 직접 실행한다.
+- M5.D2 로컬 Linux Docker만 사용하며 Windows에서는 WSL2 커널을 확인한다. 엔진과 이미지 확인 뒤 로컬 CPU 런타임, CPU·메모리·PID·시간 한도, 네트워크 없음, 호스트 마운트 없음, 읽기 전용 루트, 비특권 사용자를 집행한다. 이미지의 볼륨 선언을 거절하고 새 이미지 다운로드·GPU·호스트 실행 경로를 사용하지 않는다. 기존 사용자 GPU와 데몬을 공유하므로 엔진 준비 상태는 구분해서 기록한다.
+- M5.D3 컨테이너에는 학습 값·시드·홀드아웃 개수만 보낸다. 고정 분할의 실제 홀드아웃과 컨테이너가 반환한 예측을 앱에서 비교해 RMSE를 계산한다. 별도 지표 주장, 원시 출력, 코드·입력 데이터는 공개 실행 원장 또는 MCP 결과 내보내기에 쓰지 않는다. 완료·실패·중단 기록과 코드·이미지·입력 해시를 보고에 연결한다. 기존 실행, 동시성, 재시도, 재시작·복원을 확인한다.
+- M5.D4 독립 서브에이전트와 테스트가 승인·격리 인자, 닫힌 실패와 홀드아웃 채점, 보고·백업을 확인한다. 실제 CPU 컨테이너는 준비된 로컬 WSL2 엔진과 기존 이미지에서만 검증하며, 환경 미준비 시 모의 검증과 분리해 표시한다.
+
+### 작업 그래프·결정·진행
+
+- Luna 실행기는 `experiment_runner.py`의 로컬 WSL2 엔진 확인·CPU 컨테이너 감독·예측 채점과 기존 Docker API 호환을 담당한다. Luna 통합은 `research_cycles.py`, `research_experiments.py`, 필요한 `research_workflow.py`에서 잠금·미리보기·원장·보고를 연결한다. Luna 검증자는 별도 테스트 파일을 작성한다. Sol은 UI·Claude 지침·실환경 점검과 통합 판정을 맡고 별도 서브에이전트가 검토한다.
+- 읽기 전용 권한으로 WSL2 배포판 `docker-desktop`과 `Ubuntu-24.04`를 확인했다. 둘 다 중지 상태이며 로컬 Docker 엔진 파이프에 연결되지 않았다. CPU 검증 중 기존 자동 시작 컨테이너가 사용자 GPU를 사용할 수 있으므로 공유 데몬의 초기 시작은 범위에서 분리한다.
+- `--log-driver none`으로 컨테이너의 데몬 로그 저장을 끈다. Docker CLI가 끊겨도 컨테이너가 계속 실행될 수 있어 컨테이너 내부 감시와 호스트의 시간 초과 정리를 함께 사용한다. [Docker 로그 드라이버](https://docs.docker.com/engine/logging/configure/) · [Docker WSL2 제한](https://docs.docker.com/desktop/features/wsl/#limitations)
+- [x] 환경을 확인하고 수용 기준과 소유권을 정했다.
+- [x] 잠금 사양·CPU 실행기·원장과 보고서·앱 미리보기를 연결했다.
+- [x] 독립 검토에서 제기한 경합 조건을 확인하고 통합 회귀를 돌렸다.
+- [x] 실행 중인 로컬 WSL2 엔진에서 준비된 CPU Python 이미지로 성공 경로를 검증했다.
+
+- 사용자가 GPU 작업 종료 후 실제 검증을 요청했다. 공유 Docker를 시작하고 공식 Python 이미지를 검증용으로 준비했다. Docker 29.5.2에서 볼륨을 선언하지 않은 이미지에 `.Config.Volumes`가 생략되어 기존 검사 템플릿이 실패함을 재현했다. 선택 항목 조회만 수정한 뒤 선언된 볼륨의 거부와 실제 RMSE 보고를 다시 검증한다.
+
+### 실행 범위와 환경 검증
+
+- 기존 `cpu_train_mean_v1` 미리보기 해시와 수동 실험 API를 유지한다. Docker 미리보기는 잠긴 계획 ID, 코드와 이미지, 실행기 소스 해시까지 묶는다. 정책을 담은 실행기 소스가 바뀌면 새 미리보기로 승인한다. 보고서의 과거 실행은 기록 당시 미리보기를 기준으로 검사한다.
+- 로컬 엔진 조회만 실제로 실행했다. `wsl.exe --list --verbose`는 종료 0으로 두 배포판이 WSL2이고 중지 상태임을 확인했다. 두 로컬 파이프의 `docker --host … info --format '{{.OSType}} {{.KernelVersion}} {{.ServerVersion}}'`는 연결할 파이프가 없어 실패했다. WSL·Docker 서비스를 시작하거나 이미지를 내려받지 않았다.
+- 임시 보관함의 합성 관리 주기에서 `python -B -u -`의 `ManagedUnavailableSmoke.verify_terminal_docker_report`를 실행했다(종료 0). 실제 로컬 엔진 조회 실패가 `docker_daemon_unavailable`로 저장됐고, 보고서가 같은 실행 ID·이미지·실패 사유를 보존했다. 제출자가 보낸 RMSE는 보고서에 반영되지 않았고 서버 재시작 후에도 동일한 기록을 읽었다.
+- `python -B -u -`의 `ManagedDockerSuccessSmoke.verify_managed_docker_results`에서 Docker 연결을 모의하고 감시 코드와 합성 평균 예측기를 Python CPU 프로세스에서 검사했다(종료 0). 시드 7·11의 홀드아웃 평균 RMSE `1.589793`을 앱이 계산했다. 보고서에 같은 값과 실행 ID·이미지 ID가 저장됐다.
+
+### 독립 검토와 최종 회귀
+
+- 독립 검토에서 프로세스별 실행 잠금의 전제인 단일 서버를 확인하도록 지적했다. 앱 시작 단계가 `storage.lock_server()`로 보관함별 OS 잠금을 잡는다. 저장소 루트의 `python -B -u -`에서 임시 보관함을 두 Python 프로세스로 열어, 잠금을 보유하는 동안 두 번째 진입을 거부하고 잠금 해제 후 다시 허용함을 확인했다(종료 0). 이어 별도 검토자가 로컬 실행기, 홀드아웃 채점, 원장 해시 검증, 보고서 수치 출처를 다시 확인했다. 실행 중 재시도와 저장된 중단 기록은 M5 통합 테스트에 포함한다.
+
+| 저장소 루트에서 실행한 명령 | 결과와 수용 기준 |
+| --- | --- |
+| `python -B -m unittest discover -s services/api/tests -p 'test_research_m5*.py' -v` | 종료 0. 20건 통과, 실제 Docker 선택 실행 1건 건너뜀. 잠금 및 UTF-8 코드·시간 상한, CPU 제한과 실패 정리, 학습 전용 입력과 서버 채점, 중복, 보고·해시 변조 거부와 v8 복원. M5.D1–D4의 합성 경로. |
+| `python -B -m unittest discover -s services/api/tests -v` | 종료 0. 432건 통과, 영어 Windows OCR 언어 팩과 실제 Docker 선택 실행 2건 건너뜀. |
+| `python -B -m unittest discover -s tests` | 종료 0. 72건 통과. 기존 MCP 전송 승인과 미리보기·실행 결과 분리 확인. |
+| `services/mcp/.venv/Scripts/python.exe -B scripts/check_claude_mcp.py --api-python (Get-Command python).Source` | 종료 0. 로컬 MCP 연결, 기존 CPU 실행 원장 결과의 승인·조회 확인. |
+| `node --check apps/web/claude-research.js`, `node --check apps/web/research-experiment.js`, Node 인라인 UI 검사, Claude `plugin validate .claude/skills` 및 `plugin validate .claude/agents`, `git diff --check` | 모두 종료 0. 잠금 미리보기의 정확한 요청과 재시도, 코드 이스케이프, 결과·포커스와 보고서 표시, 스킬·역할 구문 확인. |
+
+이 단계에서는 잠금부터 보고까지의 연결과 회귀를 통과했다. 당시 로컬 엔진이 중지되어 실제 WSL2 컨테이너는 아래 후속 검증으로 이어갔다.
+
+### 실제 WSL2 CPU 검증 (2026-11-28)
+
+- `docker desktop start --detach`와 `wsl.exe --list --verbose`는 모두 종료 0이었다. `docker-desktop` WSL2 배포판은 `Running`이고, 로컬 Docker Linux 엔진은 `29.5.2`, 커널은 `6.18.58.1-microsoft-standard-WSL2`였다.
+- 공식 `python:3.12-slim-bookworm`을 검증 전에 준비했다. 잠금 계획에는 로컬 이미지 ID `sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64`를 지정했다. 볼륨이 없는 이미지의 생략된 메타데이터를 `index`로 읽도록 수정했다. 실제 `postgres:16` 이미지의 볼륨 선언은 기존대로 컨테이너가 시작되기 전에 거부했다. [공식 Python 이미지](https://hub.docker.com/_/python)
+- 저장소 루트에서 `EASYRESEARCH_M5_DOCKER_TEST_IMAGE`를 위 ID로 설정한 뒤 `python -B -m unittest discover -s services/api/tests -p test_research_m5_docker.py -k opt_in_real_cpu -v`를 실행했다. 종료 0, 1건 통과. 합성 값 10개와 시드 7을 사용했고 컨테이너에서 GPU 장치 세 종류가 보이지 않으며 루프백만 활성화됨을 확인했다. 실행 `2539319f-2145-4b9e-ba2a-e7540eafc56b`의 원장과 보고서가 독립 계산한 홀드아웃 RMSE `22.803508501983`과 일치했다. 임시 보관함 서버를 재시작한 후에도 같은 보고서를 읽었다.
+- 같은 이미지로 `python -B -m unittest discover -s services/api/tests -v`를 다시 실행했다. 종료 0, 실제 컨테이너 테스트를 포함해 433건 통과. 영어 Windows OCR 언어 팩 미설치로 1건 건너뜀. 전체 회귀의 실행 `425d1c97-220b-4092-9a6b-07fd987deea8`에서도 같은 RMSE를 확인했다. `python -B -m unittest discover -s tests`는 종료 0, 72건 통과했다.
+
+**Sol 최종 판정은 M5 완료(PASS)다.** 잠금·미리보기, 실제 WSL2 CPU 실행·격리 확인, 서버 채점·보고서 저장·재시작, v8 백업과 복원 회귀를 확인했다. ExecPlan 006은 M4 실제 모델 A/B를 위해 `active/`에 둔다.
 
 ## 1. 사용자 결정 (2026-11-10)
 
@@ -41,7 +347,7 @@
 | `literature-scout` | Haiku | **문헌 탐색**: 검색어 설계(여러 관점), MCP 검색, 중복 제거, 1차 선별(포함·제외 이유), 인용 따라가기 | MCP `search_literature`, `get_related` | 없음 (결과만 반환) |
 | `paper-analyst` | Sonnet | **정밀 읽기**: 서재 논문 본문(페이지)에서 문제·방법·한계·향후 과제를 구절·페이지와 함께 추출 | MCP `get_page_text`, 프로필 읽기 | 프로필 초안 |
 | `hypothesis-builder` | Sonnet | **대안·기여 생성**: 근거와 실패 기록, 교훈 목록을 읽고 대안 방법 2–4개와 기여 가설을 만든다 | MCP 읽기, 실패 기록·교훈 읽기 | 가설 초안 |
-| `verifier` | Opus, 작성자와 다른 맥락 | **냉정한 검증**: 기준표 평가, 반증 시도, 선행 연구 대조, 탈락·보완·통과 판정 | MCP 읽기, `search_literature`, `verify_quote` | 판정 기록만 |
+| `verifier` | Opus, 작성자와 다른 맥락 | **독립 검증**: 기준표, 반증 질의 설계, 선행 연구 대조 | MCP 읽기, `verify_quote`. 추가 검색은 문헌 탐색 작업자 또는 총괄에 요청 | 총괄에 판정 제안 반환 |
 | `citation-checker` | Haiku | **정확성 점검**: 모든 주장의 인용 구절이 원문에 있는지, 주장과 맞는지 확인 | MCP `verify_quote`, `get_page_text` | 없음 |
 | `lesson-curator` | Sonnet | **재귀 개선**: 주기가 끝나면 검증자의 반박과 작성자의 수정 대화를 정리해 교훈을 덧붙이고, 스킬·프롬프트 개선 제안을 만든다 | 실패 기록·교훈·평가 결과 읽기 | 교훈 덧붙이기만. 스킬 변경은 제안만 |
 
@@ -53,7 +359,7 @@
 
 ### 3.2 개발용 역할 (앱 코드 작업, AGENTS.md 갱신)
 
-GPT/Gemini 기반 역할 정의를 Claude 기준으로 바꾼다.
+아래는 Claude Code에서 개발 과제를 배정할 때 참고한 역할 표다. M1에서는 저장소 개발 운영 계약을 `AGENTS.md`에 유지하고 연구 역할을 별도로 추가했다.
 
 | 역할 | 모델 | 하는 일 |
 |---|---|---|
@@ -175,11 +481,11 @@ GPT/Gemini 기반 역할 정의를 Claude 기준으로 바꾼다.
 
 | 단계 | 내용 | 완료 확인 |
 |---|---|---|
-| M1 구성 기반 | AGENTS.md 역할 갱신, `.mcp.json` 등록, 스킬을 `.claude/skills/`로 옮김, 에이전트 7종 정의, 보호 영역 훅 | Claude Code에서 MCP 도구 목록과 실제 읽기 1회 확인, `/agents`에 7종 표시, 보호 영역 쓰기 차단 확인 |
+| M1 구성 기반 | `CLAUDE.md`와 `AGENTS.md` 연결, `.mcp.json`, 프로젝트 스킬, 메인 역할 1개와 작업자 6개, 보호 영역 훅 | 네이티브 CLI 초기화에 정의 표시, 합성 서재 읽기와 초안 저장, 보호 영역 쓰기 차단 |
 | M2 앱 확장 | 새 MCP 도구, 스키마 v8, 이관·백업 테스트, 화면 | API·이관·백업 테스트 통과 |
 | M3 연구 주기 | 총괄 스킬(`/research`), 검증자 기준표와 자동 탈락, 되돌아가기, 승인 정책 | 실제 주제 1개로 한 주기 실행. 탈락과 되돌아가기가 1회 이상 일어나고 기록이 남는지 확인 |
 | M4 재귀 개선 | 교훈 정리, 숨겨진 평가 세트, 스킬 A/B 절차 | 평가 세트 실행 결과와 교훈 반영 전후 비교 기록 |
-| M5 (나중) | 실험 단계 | WSL2·Docker 확인 후 별도 계획 |
+| M5 실험 단계 | 잠금 계획의 CPU 기준선·Docker 실행과 보고 연결 | 완료(PASS). 실제 WSL2 CPU 컨테이너의 홀드아웃 RMSE와 보고서의 일치 및 재시작 확인. |
 
 ## 10. 수용 기준 (초안)
 
@@ -229,7 +535,7 @@ GPT/Gemini 기반 역할 정의를 Claude 기준으로 바꾼다.
   - 이름은 M2에서 M 보고서와 N 보고서의 표기를 하나로 맞춘다.
 - **응답 규칙**: 페이지 나눔, 크기 상한, `isError` 오류. 문서 텍스트는 untrusted 필드에 담는다.
 
-### 11.3 스킬 12개 (`.claude/skills/`)
+### 11.3 프로젝트 스킬 로드맵 (`.claude/skills/`)
 
 | 스킬 | 호출 | 쓰는 곳 |
 |---|---|---|

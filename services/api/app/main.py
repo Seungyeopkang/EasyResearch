@@ -15,11 +15,14 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import analysis_engine, experiment_runner, jobs, scholarly, storage, library_management, evidence_records, integrations, reading_library, categories, search_import, ai_routes, knowledge, research_agent, openalex_routes
+from . import research_approvals, research_cycles, research_experiments, research_improvements, research_literature, research_manuscript, research_workflow
 from .pdf_processing import locate_quote
 
 app = FastAPI(title="EasyResearch", version="0.1.0", description="로컬 연구 자료와 페이지 근거를 관리하는 API")
@@ -32,9 +35,27 @@ app.include_router(ai_routes.router)
 app.include_router(knowledge.router)
 app.include_router(research_agent.router)
 app.include_router(openalex_routes.router)
+app.include_router(research_cycles.router)
+app.include_router(research_workflow.router)
+app.include_router(research_experiments.router)
+app.include_router(research_improvements.router)
+app.include_router(research_literature.router)
+app.include_router(research_approvals.router)
+app.include_router(research_manuscript.router)
 WEB = storage.ROOT / "apps" / "web"
 # Windows may register .mjs as text/plain, which browsers refuse as a module.
 mimetypes.add_type("text/javascript", ".mjs", strict=True)
+
+
+@app.exception_handler(RequestValidationError)
+async def safe_experiment_validation_error(request: Request, exc: RequestValidationError):
+    path = request.url.path.rstrip("/")
+    if path.startswith("/api/research-cycles/") and path.endswith(("/experiment-plan", "/experiment-runs")):
+        # Echoing malformed numeric inputs (such as a JSON exponent that
+        # overflows a float) makes the default JSON error response invalid.
+        details = [{key: item[key] for key in ("type", "loc", "msg")} for item in exc.errors()]
+        return JSONResponse(status_code=422, content={"detail": details})
+    return await request_validation_exception_handler(request, exc)
 
 
 @app.middleware("http")
@@ -54,7 +75,9 @@ async def local_boundary(request: Request, call_next):
     response = await call_next(request)
     # After an app update the browser must revalidate the page, scripts and
     # styles (cheap ETag check) instead of mixing cached old and new files.
-    if request.url.path == "/" or (request.url.path.startswith("/assets/") and "/vendor/" not in request.url.path):
+    if request.url.path.startswith(("/api/research-approvals", "/api/research-cycles", "/api/research-improvements")):
+        response.headers["Cache-Control"] = "no-store"
+    elif request.url.path == "/" or (request.url.path.startswith("/assets/") and "/vendor/" not in request.url.path):
         response.headers["Cache-Control"] = "no-cache"
     return response
 
@@ -72,6 +95,7 @@ def startup():
 
 @app.on_event("shutdown")
 def shutdown():
+    research_approvals.clear_workspace()
     if jobs.stop():
         storage.unlock_server()
 

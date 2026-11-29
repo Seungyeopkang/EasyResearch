@@ -176,6 +176,11 @@ class BackupInspectionTests(unittest.TestCase):
         db.write_bytes(entries["library.sqlite3"])
         connection = sqlite3.connect(str(db))
         try:
+            if version <= 7:
+                # M2 tables must not appear in a legacy v7-or-older fixture.
+                for table in ("experiment_plan_operations", "experiment_plans", "cycle_events",
+                              "failure_ledger", "lessons", "research_cycles", "gate_policy"):
+                    connection.execute("DROP TABLE IF EXISTS " + table)
             if version <= 6:
                 # Tables introduced in v7 must not appear in an older archive.
                 for table in ("research_steps", "research_runs", "chat_messages", "chat_threads",

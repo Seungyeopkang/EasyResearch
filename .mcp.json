@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "easyresearch": {
+      "type": "stdio",
+      "alwaysLoad": true,
+      "command": "${EASYRESEARCH_MCP_PYTHON:-./services/mcp/.venv/Scripts/python.exe}",
+      "args": ["services/mcp/easyresearch_mcp.py", "--project"]
+    }
+  }
+}

@@ -17,12 +17,17 @@ from unittest import mock
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 SERVER_PATH = REPOSITORY_ROOT / "services" / "mcp" / "easyresearch_mcp.py"
-SKILLS_ROOT = REPOSITORY_ROOT / "services" / "mcp" / "skills"
+SKILLS_ROOT = REPOSITORY_ROOT / ".claude" / "skills"
 EXPECTED_SKILLS = {
-    "easyresearch-paper-profile",
-    "easyresearch-gap-finder",
-    "easyresearch-idea-refiner",
-    "easyresearch-research-loop",
+    "paper-deep-read",
+    "gap-scan",
+    "gap-save",
+    "idea-refiner",
+    "research-app-run",
+    "research-cycle",
+    "research",
+    "paper-draft",
+    "skill-eval-ab",
 }
 
 _spec = importlib.util.spec_from_file_location("easyresearch_mcp_under_test", SERVER_PATH)

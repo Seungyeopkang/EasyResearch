@@ -1,0 +1,71 @@
+{
+  "env": {
+    "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"
+  },
+  "enableAllProjectMcpServers": false,
+  "permissions": {
+    "deny": [
+      "Read(/data)",
+      "Read(/data/**)",
+      "Edit(/data/**)",
+      "Edit(/.claude/**)",
+      "Edit(/.mcp.json)",
+      "Edit(/AGENTS.md)",
+      "Edit(/CLAUDE.md)",
+      "Read(/evals/**)",
+      "Read(/services/api/app/research_improvement_eval.py)",
+      "Edit(/evals/**)",
+      "Edit(/tests/evals/**)",
+      "Edit(/docs/research/evals/**)",
+      "Edit(/services/api/app/main.py)",
+      "Edit(/services/api/app/storage.py)",
+      "Edit(/services/api/app/research_approvals.py)",
+      "Edit(/services/api/app/research_cycles.py)",
+      "Edit(/services/api/app/research_literature.py)",
+      "Edit(/services/api/app/research_workflow.py)",
+      "Edit(/services/api/app/research_experiments.py)",
+      "Edit(/services/api/app/experiment_runner.py)",
+      "Edit(/services/api/app/research_improvements.py)",
+      "Edit(/services/api/app/research_improvement_eval.py)",
+      "Edit(/services/api/app/research_manuscript.py)",
+      "Edit(/scripts/start_claude_research.py)",
+      "Edit(/services/mcp/easyresearch_mcp.py)",
+      "Edit(/scripts/open_restored.py)"
+    ],
+    "ask": [
+      "mcp__easyresearch__save_paper_profile",
+      "mcp__easyresearch__suggest_paper_link",
+      "mcp__easyresearch__add_gap_candidate",
+      "mcp__easyresearch__experiment_plan_save"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell|WebFetch|WebSearch|Monitor|Agent|Task|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/research_guard.py"],
+            "onFailure": "block",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreSkillShellCommand": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/research_guard.py"],
+            "onFailure": "block",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

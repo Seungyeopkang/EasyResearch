@@ -6,10 +6,9 @@
 
 Windows에서는 프로젝트 폴더의 `EasyResearch 시작.cmd`를 실행합니다. 앱이 준비되면 기본 브라우저가 열립니다. 실행 창을 열어 두고, 종료하려면 해당 창에서 `Ctrl+C`를 누르세요. Python이나 필수 패키지가 없으면 실행 창에 설치 안내가 표시됩니다. 브라우저가 자동으로 열리지 않으면 `http://127.0.0.1:8000`에 직접 접속합니다.
 
-PowerShell에서 직접 실행할 수도 있습니다.
+저장소 루트에서 PowerShell로 직접 실행할 수도 있습니다.
 
 ```powershell
-cd C:\Users\user\Desktop\EasyResearch
 python -m pip install -r services/api/requirements.txt
 cd services/api
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
@@ -71,7 +70,10 @@ PDF 없이 제목·저자·연도·DOI를 직접 입력해 먼저 보관할 수 
   - 키가 없으면 같은 네트워크의 모든 사용자가 하루 $0.10 예산(검색 약 100회)을 나눠 씁니다.
   - [무료 키](https://openalex.org/settings/api)를 `AI 설정 > OpenAlex 검색`에 넣으면 하루 $1(약 1,000회)을 씁니다. 키는 `data/secrets/`에만 저장되며, 환경 변수 `OPENALEX_API_KEY`가 우선합니다.
   - 남은 예산을 같은 화면에서 볼 수 있습니다. 같은 검색은 24시간 동안 메모리 캐시로 처리합니다.
-- **에이전트 스킬:** `services/mcp/skills/`의 스킬 4종을 MCP 서버와 함께 쓰면 Claude Code 등에서 같은 작업을 직접 진행할 수 있습니다. 정리·연결·갭은 초안으로만 저장됩니다.
+- **Claude Code 연구 주기:** `claude --agent research-lead`에서 `/research 주제`로 시작합니다. 단계 승인과 중단·재개는 **Claude 연구·승인** 화면에서 처리합니다. 검증에서 발견된 결함에 따라 문헌 탐색, 정밀 읽기 또는 가설 단계로 돌아갑니다. 새 Claude 세션에서 `/research resume <주기ID>`로 이어서 작업할 수 있습니다. OpenAlex 검색 요청과 서재 자료는 목적지와 전문을 확인해 승인한 뒤 전달합니다. [MCP 사용 안내](services/mcp/README.md)
+- **기술 재현 주기.** `/research reproduce 주제`는 출처와 고정 CPU 실행 조건을 두 번 검토합니다. Claude 대화에 제출 전 근거 점검 결과가 표시됩니다. 앱에서 계획을 잠그고 별도 실행 두 건을 시작하면, 보고와 `/paper-draft`에서 각각의 기록을 참조합니다. [기술 재현과 승인 안내](services/mcp/README.md#학술-연구와-기술-재현)
+- **스킬·프롬프트 개선:** 연구 주기 상세에서 실패·교훈에 근거한 개선안을 만들 수 있습니다. 로컬 A/B 평가를 통과한 지침을 앱에서 승인하면 다음 Claude 연구에 적용합니다. [개선 검토 안내](services/mcp/README.md#스킬프롬프트-개선-검토)
+- **잠금 계획 CPU 실험:** `test_rmse`와 숫자 데이터·시드·한도가 들어 있는 실행 사양을 승인하면, **Claude 연구·승인**에서 고정 평균 예측 기준선 또는 로컬 Docker 격리 실험을 CPU로 실행할 수 있습니다. 결과와 시드·해시를 같은 주기에서 확인합니다. [MCP 사용 안내](services/mcp/README.md)
 
 조사 근거와 설계 이유는 [연구 자동화·에이전트 조사](docs/research/auto-research-landscape.md)에 있습니다.
 
@@ -86,7 +88,7 @@ PDF 없이 제목·저자·연도·DOI를 직접 입력해 먼저 보관할 수 
   python scripts/sync_obsidian.py --project <프로젝트ID> --vault "C:\경로\내 볼트"
   ```
 
-- **에이전트(MCP) 연결:** `services/mcp/README.md`의 안내대로 별도 가상환경에 설치하면 Claude Code 등 MCP 클라이언트가 보관함을 읽기 전용으로 조회합니다. 쓰기 요청은 보내지 않으며 PDF 본문은 신뢰하지 않는 데이터로 표시됩니다.
+- **에이전트(MCP) 연결:** MCP는 보관함 조회와 논문 정리·연결·갭 후보의 초안 저장을 제공합니다. PDF 본문은 신뢰하지 않는 데이터로 표시합니다. Claude Code 프로젝트 연결과 기존 독립 등록 절차는 [MCP 사용 안내](services/mcp/README.md)에 있습니다.
 
 ## 테스트
 
@@ -106,5 +108,7 @@ python -m unittest discover -s tests -v
 - [구현 우선순위와 최신 레퍼런스 조사](docs/implementation-decisions-and-reference-review.md) — 2026-10-28 기준 후속 결정. 첫 버전의 기술 구성과 작업 순서는 이 문서를 따른다.
 - [PDF 읽기와 원문 근거 상세 설계](docs/pdf-reading-and-evidence-design.md) — 첫 기능의 화면, 저장 구조, 작업 처리와 평가 기준.
 - [구현 현황과 다음 작업](docs/implementation-status.md) — 현재 동작, 검증 범위와 남은 작업.
+- [2026-11-27 자동 연구 조사](docs/research/automated-research-update-2026-11-27.md)와 [Claude Code 연구 시스템 실행 계획](docs/exec-plans/active/006-claude-code-research-system.md).
+- [Claude Code M2 오케스트레이션과 AX](docs/research/claude-m2-orchestration-and-ax.md).
 
 API 명세는 앱 실행 중 `http://127.0.0.1:8000/docs`에서 확인할 수 있습니다. 에이전트는 프로젝트의 `/api/projects/{id}/context`에서 논문·근거·아이디어를 구조화된 JSON으로 읽을 수 있습니다. 변경 요청에는 `X-EasyResearch: 1` 헤더가 필요합니다.

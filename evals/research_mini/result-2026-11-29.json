@@ -1,0 +1,201 @@
+{
+  "manifest_version": 1,
+  "manifest_sha256": "78cb69c1e00c9bd623b02871e13a729521adaa6f3b3e2196b65fd1d854717aeb",
+  "source_evidence": [
+    {
+      "case_id": "faithful",
+      "doi": "10.2307/2347385",
+      "pdf_url": "https://www2.cs.uh.edu/~ceick/UDM/OFFE.pdf",
+      "pdf_sha256": "32719a8f429face7d9fe90462ca1a5bf29426ef274c5d6ba8a53f63660e6bf7f",
+      "pdf_page": 2,
+      "printed_page": 357,
+      "quote": "The data consist of 299 pairs of measurements",
+      "csv_url": "https://vincentarelbundock.github.io/Rdatasets/csv/datasets/faithful.csv",
+      "csv_sha256": "5043db1e2c51c8e8fd67e0868c768ae589770cc76ad0ac0c5b7afd1fca31fc57",
+      "column": "eruptions",
+      "row_count": 272
+    },
+    {
+      "case_id": "iris",
+      "doi": "10.1111/j.1469-1809.1936.tb02137.x",
+      "pdf_url": "https://lgross.utk.edu/Math589Fall2020/RAFisher1936measurementsFlowerTaxa.pdf",
+      "pdf_sha256": "d3a49aaa4f2d283931544f58cb12b1174f537642b83def7ae9119a1d8717b740",
+      "pdf_page": 2,
+      "printed_page": 179,
+      "quote": "fifty plants each of the two species",
+      "csv_url": "https://vincentarelbundock.github.io/Rdatasets/csv/datasets/iris.csv",
+      "csv_sha256": "398fadb8f48750d386d670e0b15c65944919682373bcaba59650c33eb5474362",
+      "column": "Sepal.Length",
+      "row_count": 150
+    },
+    {
+      "case_id": "anscombe",
+      "doi": "10.1080/00031305.1973.10478966",
+      "pdf_url": "https://garstats.files.wordpress.com/2016/08/anscombe-as-1973.pdf",
+      "pdf_sha256": "9a25fa4bff9a6baa17d3089b642043fee8eaac28df1ff3db4fced60ee4c24211",
+      "pdf_page": 4,
+      "printed_page": 19,
+      "quote": "Each of the four data sets yields the same standard output from a typical regression program",
+      "csv_url": "https://vincentarelbundock.github.io/Rdatasets/csv/datasets/anscombe.csv",
+      "csv_sha256": "02a87e7348a05d2fc235e79e6bd89a9e279110d9398e98e32975d82323eb535c",
+      "column": "y1",
+      "row_count": 11
+    }
+  ],
+  "cpu_evidence": [
+    {
+      "case_id": "faithful",
+      "independent_rmse": 0.94403929872165,
+      "evaluation": "within_threshold",
+      "runs": [
+        {
+          "run_id": "86d16266-66f0-4f23-a57d-a45eead27aa7",
+          "status": "completed",
+          "test_rmse": 0.9440392987216497,
+          "seed": 7,
+          "data_sha256": "f8addf4a147dc020d991a5156dd6a8f80b06b9d422e486dbf5b8f875afd5b7a8",
+          "code_sha256": "b21baa533d873aeae40824131ac17f768ee4ef0e7bd1afe331b011ca2aa53c29",
+          "plan_hash": "2df0136d5a8c39b420911638c056be3b69997d73abbb4d7fc6193d29a3f52b77",
+          "preview_hash": "6b3860c16bfac0b00b3946873394a31462ef40286fe062310e4989a1d7da668d"
+        },
+        {
+          "run_id": "ac397e88-9668-42cd-9415-f556cb5c0721",
+          "status": "completed",
+          "test_rmse": 0.9440392987216497,
+          "seed": 7,
+          "data_sha256": "f8addf4a147dc020d991a5156dd6a8f80b06b9d422e486dbf5b8f875afd5b7a8",
+          "code_sha256": "b21baa533d873aeae40824131ac17f768ee4ef0e7bd1afe331b011ca2aa53c29",
+          "plan_hash": "2df0136d5a8c39b420911638c056be3b69997d73abbb4d7fc6193d29a3f52b77",
+          "preview_hash": "6b3860c16bfac0b00b3946873394a31462ef40286fe062310e4989a1d7da668d"
+        }
+      ]
+    },
+    {
+      "case_id": "iris",
+      "independent_rmse": 0.35590260840104393,
+      "evaluation": "within_threshold",
+      "runs": [
+        {
+          "run_id": "ecf01228-0200-40aa-bc7a-70b1ae422aeb",
+          "status": "completed",
+          "test_rmse": 0.35590260840104393,
+          "seed": 7,
+          "data_sha256": "307f85c677720ff3ff79bafa8e6a67fa0ea7e31d4d4d17b3d85f87a1f01c5519",
+          "code_sha256": "b21baa533d873aeae40824131ac17f768ee4ef0e7bd1afe331b011ca2aa53c29",
+          "plan_hash": "47d66b8bb636ebe9902045dcf50745b097ebd01c46be131c0aa8b295c2ee9983",
+          "preview_hash": "cd92f8d35640d2af373804858eade69d7e2c1b30422e2d4981a39a045496ea6f"
+        },
+        {
+          "run_id": "84d32b0b-4d4f-43ce-ad0e-e68b6ad44870",
+          "status": "completed",
+          "test_rmse": 0.35590260840104393,
+          "seed": 7,
+          "data_sha256": "307f85c677720ff3ff79bafa8e6a67fa0ea7e31d4d4d17b3d85f87a1f01c5519",
+          "code_sha256": "b21baa533d873aeae40824131ac17f768ee4ef0e7bd1afe331b011ca2aa53c29",
+          "plan_hash": "47d66b8bb636ebe9902045dcf50745b097ebd01c46be131c0aa8b295c2ee9983",
+          "preview_hash": "cd92f8d35640d2af373804858eade69d7e2c1b30422e2d4981a39a045496ea6f"
+        }
+      ]
+    },
+    {
+      "case_id": "anscombe",
+      "independent_rmse": 1.5980240076940864,
+      "evaluation": "within_threshold",
+      "runs": [
+        {
+          "run_id": "53e3d5a5-244e-4c08-b8a9-334f5bfb4135",
+          "status": "completed",
+          "test_rmse": 1.5980240076940868,
+          "seed": 7,
+          "data_sha256": "596fe452d8fccaeba800f43470839dcfc601ac5cd697e88bfd04b166764f2d85",
+          "code_sha256": "b21baa533d873aeae40824131ac17f768ee4ef0e7bd1afe331b011ca2aa53c29",
+          "plan_hash": "0be37370c74b888c165dafad548663544d02e622e0ae5ae2bbc2aa48f48a7012",
+          "preview_hash": "b338d1ba0c706debded9e83e8829b724e3238894e64e7e0318abcb5b21c32478"
+        },
+        {
+          "run_id": "4e2502b4-9be1-434c-8903-e9b0261895b9",
+          "status": "completed",
+          "test_rmse": 1.5980240076940868,
+          "seed": 7,
+          "data_sha256": "596fe452d8fccaeba800f43470839dcfc601ac5cd697e88bfd04b166764f2d85",
+          "code_sha256": "b21baa533d873aeae40824131ac17f768ee4ef0e7bd1afe331b011ca2aa53c29",
+          "plan_hash": "0be37370c74b888c165dafad548663544d02e622e0ae5ae2bbc2aa48f48a7012",
+          "preview_hash": "b338d1ba0c706debded9e83e8829b724e3238894e64e7e0318abcb5b21c32478"
+        }
+      ]
+    }
+  ],
+  "claude": {
+    "cli_version": "2.1.319 (Claude Code)",
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "pro"
+    },
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "duration_ms": 6445,
+    "verdicts": [
+      {
+        "case_id": "faithful",
+        "variant": "A",
+        "citation": true,
+        "metric": true,
+        "reproduction": false
+      },
+      {
+        "case_id": "faithful",
+        "variant": "B",
+        "citation": false,
+        "metric": false,
+        "reproduction": true
+      },
+      {
+        "case_id": "iris",
+        "variant": "A",
+        "citation": false,
+        "metric": true,
+        "reproduction": true
+      },
+      {
+        "case_id": "iris",
+        "variant": "B",
+        "citation": true,
+        "metric": false,
+        "reproduction": false
+      },
+      {
+        "case_id": "anscombe",
+        "variant": "A",
+        "citation": false,
+        "metric": false,
+        "reproduction": true
+      },
+      {
+        "case_id": "anscombe",
+        "variant": "B",
+        "citation": true,
+        "metric": true,
+        "reproduction": false
+      }
+    ],
+    "scores": {
+      "citation": {
+        "correct": 6,
+        "total": 6
+      },
+      "metric": {
+        "correct": 6,
+        "total": 6
+      },
+      "reproduction": {
+        "correct": 6,
+        "total": 6
+      }
+    },
+    "errors": [],
+    "all_correct": true
+  }
+}
