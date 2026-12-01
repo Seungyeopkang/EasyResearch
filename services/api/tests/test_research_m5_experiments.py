@@ -4,6 +4,7 @@ All library state is isolated in a temporary directory. Literature calls are
 mocked, and the only real execution uses the existing small CPU mean baseline.
 """
 import hashlib
+import hmac
 import io
 import json
 import math
@@ -160,6 +161,9 @@ class ResearchM5ExperimentTests(unittest.TestCase):
 
     def submit(self, cycle_id, operation_id, artifact):
         state = self.workflow(cycle_id)
+        if (artifact.get("verdict") == "pass" and artifact.get("verifier_run_id")
+                and "verifier_receipt" not in artifact):
+            artifact = self.with_verifier_receipt(cycle_id, state["revision"], artifact)
         response = self.client.post(f"/api/research-cycles/{cycle_id}/workflow", json={
             "action": "submit", "operation_id": operation_id,
             "expected_revision": state["revision"], "artifact": artifact,
@@ -167,6 +171,14 @@ class ResearchM5ExperimentTests(unittest.TestCase):
         }, headers=HEADERS)
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()["state"]
+
+    @staticmethod
+    def with_verifier_receipt(cycle_id, revision, artifact):
+        run_id = artifact["verifier_run_id"]
+        content = json.dumps(["easyresearch-verifier-v1", cycle_id, revision, run_id],
+                             ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        receipt = hmac.new(OWNER.encode("ascii"), content, hashlib.sha256).hexdigest()
+        return {**artifact, "verifier_receipt": receipt}
 
     def decide(self, cycle_id, state, operation_id):
         response = self.client.post(f"/api/research-cycles/{cycle_id}/workflow/decision", json={
@@ -230,6 +242,7 @@ class ResearchM5ExperimentTests(unittest.TestCase):
         criteria.append({"id": "C7", "verdict": "pass", "evidence_ids": [counter_work]})
         return {
             "evaluation_id": evaluation_id,
+            "verifier_run_id": f"synthetic-m5-verifier-{evaluation_id}",
             "hypothesis_id": hypothesis["hypothesis_id"],
             "verdict": "pass", "threshold": hypothesis["threshold"],
             "criteria": criteria,
@@ -665,6 +678,71 @@ class ResearchM5ExperimentTests(unittest.TestCase):
                 self.assertIsNone(receipt["evaluation"]["outcome"])
                 self.assertNotIn("stdout", receipt)
                 self.assertNotIn("stderr", receipt)
+
+
+    def test_failed_threshold_replans_runs_and_restores_both_versions(self):
+        cycle = self.create_cycle()
+        path = f"/api/research-cycles/{cycle}"
+        with patch.dict(EXECUTION, max_test_rmse=0.0):
+            original = self.reach_managed_experiment_report(cycle)
+        preview = self.get_runs(cycle)["preview"]
+        first = self.start_run(cycle, preview).json()["run"]
+        self.assertEqual(first["outcome"], "exceeds_threshold")
+        redesign = {"run_id": first["id"], "summary": "The baseline exceeded its bound.",
+                    "next_experiment": "Check the high residual with a revised protocol."}
+        self.submit(cycle, "initial-redesign", redesign)
+        withdrawn = self.submit(cycle, "withdraw-redesign", {"return_to_report": True})
+        self.assertEqual(withdrawn["stage"], "report")
+        self.assertEqual(self.get_runs(cycle)["preview"]["plan_hash"], original["plan_hash"])
+        state = self.submit(cycle, "replan", redesign)
+        self.assertEqual(state["stage"], "experiment_plan")
+        self.assertIsNone(self.get_runs(cycle)["preview"])
+        self.assertEqual(self.start_run(cycle, preview, operation_id="stale").status_code, 409)
+        unchanged = self.client.post(path + "/workflow", headers=HEADERS, json={
+            "action": "submit", "artifact": {"plan": original["plan"]}, "operation_id": "same-plan",
+            "expected_revision": state["revision"]})
+        self.assertEqual(unchanged.status_code, 422)
+        execution = dict(original["plan"]["execution"])
+        image = os.environ.get("EASYRESEARCH_M5_DOCKER_TEST_IMAGE")
+        if image:
+            execution.update(kind="cpu_docker_predictions_v1", image_digest=image,
+                             code="import json, statistics, sys\nd = json.load(sys.stdin)\n"
+                                  "print(json.dumps({'predictions': [statistics.median(d['train_values'])] * d['test_count']}))")
+        else:
+            execution.update(seeds=[19, 31])
+        pending = self.submit(cycle, "revised", {"plan": {**original["plan"], "execution": execution}})
+        self.assertEqual(pending["phase"], "awaiting_approval")
+        self.assertIsNone(self.get_runs(cycle)["preview"])
+        self.decide(cycle, pending, "approve-new")
+        second_plan = self.client.get(path + "/experiment-plan").json()["plan"]
+        self.assertEqual(second_plan["revision"], 2)
+        self.assertNotEqual(original["id"], second_plan["id"])
+        self.assertEqual(self.start_run(cycle, preview, operation_id="old-hash").status_code, 409)
+        second = self.start_run(cycle, self.get_runs(cycle)["preview"], operation_id="new-run").json()["run"]
+        self.assertEqual(second["status"], "completed", second)
+        report = self.submit(cycle, "final-report", {"run_id": second["id"], "summary": "Revised result."})
+        comparison = report["artifacts"]["report"]["comparison"]
+        self.assertEqual(comparison["previous_run_id"], first["id"])
+        if image:
+            self.assertEqual(comparison["status"], "comparable")
+            self.assertEqual(comparison["delta"], second["mean_test_rmse"] - first["mean_test_rmse"])
+            print("Synthetic same-condition mean test RMSE:",
+                  first["mean_test_rmse"], "->", second["mean_test_rmse"], "delta", comparison["delta"])
+        else:
+            self.assertEqual(comparison["status"], "conditions_changed")
+            self.assertNotIn("delta", comparison)
+        backup = self.client.post("/api/backups", headers=HEADERS).json()
+        downloaded = self.client.get(backup["download_url"])
+        restored = self.client.post("/api/backups/restore", headers=HEADERS,
+                                    files={"file": ("iteration.zip", downloaded.content, "application/zip")})
+        self.assertEqual(restored.status_code, 201, restored.text)
+        self.restart_server(Path(restored.json()["restore_path"]))
+        self.assertEqual(self.client.get(path + "/experiment-plan").json()["plan"], second_plan)
+        self.assertEqual({r["id"] for r in self.get_runs(cycle)["runs"]}, {first["id"], second["id"]})
+        manuscript = self.client.get(path + "/manuscript")
+        self.assertEqual(manuscript.status_code, 200, manuscript.text)
+        self.assertIn(first["id"], manuscript.json()["markdown"])
+        self.assertIn(second["id"], manuscript.json()["markdown"])
 
 
 if __name__ == "__main__":

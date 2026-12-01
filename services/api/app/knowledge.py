@@ -111,6 +111,7 @@ class GapAIRequest(BaseModel):
     project_id: Optional[str] = Field(default=None, max_length=64)
     focus: Optional[str] = Field(default=None, max_length=500)
     preview_hash: Optional[str] = Field(default=None, max_length=128)
+    include_omissions: bool = False
 
 
 class GapEvidenceIn(BaseModel):
@@ -779,9 +780,9 @@ def _gap_key(title: str, paper_ids: List[str]) -> Tuple[str, Tuple[str, ...]]:
     return title, tuple(sorted(set(paper_ids)))
 
 
-def _existing_gap_keys(con) -> set:
+def _existing_gap_keys(con, project_id: Optional[str]) -> set:
     keys = set()
-    for r in con.execute("SELECT title, paper_ids_json FROM research_gaps"):
+    for r in con.execute("SELECT title, paper_ids_json FROM research_gaps WHERE project_id IS ?", (project_id,)):
         keys.add(_gap_key(r["title"], json.loads(r["paper_ids_json"] or "[]")))
     return keys
 
@@ -877,13 +878,14 @@ def _resolve_papers(con, paper_ids: List[str]) -> List[str]:
 @router.post("/api/gaps/rules", status_code=201)
 def create_rule_gaps(payload: GapRulesRequest):
     with storage.transaction() as con:
+        con.execute("BEGIN IMMEDIATE")
         ids = _resolve_papers(con, payload.paper_ids)
         _active_project_or_404(con, payload.project_id)
         papers = []
         for pid in ids:
             paper = _paper_or_404(con, pid)
             papers.append({"id": pid, "title": paper["title"] or "", "data": _ensure_profile_data(con, pid)})
-        existing = _existing_gap_keys(con)
+        existing = _existing_gap_keys(con, payload.project_id)
         out = []
         for cand in _rule_candidates(papers):
             key = _gap_key(cand["title"], cand["paper_ids"])
@@ -969,44 +971,94 @@ def create_gaps_ai(payload: GapAIRequest):
     if not isinstance(raw, dict) or not isinstance(raw.get("gaps"), list):
         raise _invalid_response()
     with storage.transaction() as con:
+        con.execute("BEGIN IMMEDIATE")
         _active_project_or_404(con, payload.project_id)
-        existing = _existing_gap_keys(con)
+        existing = _existing_gap_keys(con, payload.project_id)
         out = []
+        omitted = []
+        warnings = []
+
+        def omit(item, code, reason):
+            title = item.get("title") if isinstance(item, dict) else None
+            omitted.append({"title": title.strip()[:300] if isinstance(title, str) and title.strip() else "제목 없는 후보",
+                            "code": code, "reason": reason})
+
         for item in raw["gaps"]:
             if not isinstance(item, dict):
+                omit(item, "invalid_candidate", "후보 형식이 올바르지 않습니다.")
                 continue
             title = item.get("title").strip() if isinstance(item.get("title"), str) else ""
             if not title:
+                omit(item, "missing_title", "제목이 없어 후보를 저장하지 않았습니다.")
                 continue
             paper_keys = item.get("papers")
             if not isinstance(paper_keys, list) or not paper_keys or \
                     any(not isinstance(k, str) or k not in key_map for k in paper_keys):
+                omit(item, "invalid_target_papers", "대상 논문이 없거나 선택한 논문 밖의 키가 포함되어 있습니다.")
                 continue
             evidence_raw = item.get("evidence") if isinstance(item.get("evidence"), list) else []
-            if any(not isinstance(ev, dict) or ev.get("paper") not in key_map for ev in evidence_raw):
-                continue
+            evidence_format_invalid = "evidence" in item and not isinstance(item.get("evidence"), list)
             paper_ids = list(dict.fromkeys(key_map[k] for k in paper_keys))
             evidence = []
+            rejected_evidence = {"invalid": 0, "outside_target": 0, "unverified": 0}
             for ev in evidence_raw:
-                quote = ev.get("quote")
-                if not isinstance(quote, str) or not quote.strip():
+                paper_key = ev.get("paper") if isinstance(ev, dict) else None
+                if not isinstance(paper_key, str) or paper_key not in key_map:
+                    rejected_evidence["invalid"] += 1
                     continue
-                pid = key_map[ev["paper"]]
+                pid = key_map[paper_key]
+                if pid not in paper_ids:
+                    rejected_evidence["outside_target"] += 1
+                    continue
+                quote = ev.get("quote")
+                if not isinstance(quote, str) or not quote.strip() or len(quote.strip()) > MAX_QUOTE:
+                    rejected_evidence["invalid"] += 1
+                    continue
+                quote = quote.strip()
                 pages = _pages(con, pid)
                 abstract = _paper_or_404(con, pid)["abstract"] or ""
-                match, page = _locate_in_paper(pages, abstract, quote[:MAX_QUOTE])
+                match, page = _locate_in_paper(pages, abstract, quote)
                 if match == "not_found":
+                    rejected_evidence["unverified"] += 1
                     continue
-                evidence.append({"paper_id": pid, "page": page, "quote": quote.strip()[:MAX_QUOTE], "match": match})
-            gap_type = item.get("gap_type") if item.get("gap_type") in GAP_TYPES else "other"
+                evidence.append({"paper_id": pid, "page": page, "quote": quote, "match": match,
+                                 "origin": "library_page" if page is not None else "library_abstract"})
+            verified_targets = {entry["paper_id"] for entry in evidence}
+            missing_targets = [pid for pid in paper_ids if pid not in verified_targets]
+            if not evidence or missing_targets:
+                reasons = []
+                if rejected_evidence["outside_target"]:
+                    reasons.append("근거가 갭 대상 논문 목록에 속하지 않습니다.")
+                if rejected_evidence["unverified"]:
+                    reasons.append("제시한 구절을 대상 논문의 원문이나 초록에서 확인하지 못했습니다.")
+                if rejected_evidence["invalid"]:
+                    reasons.append("근거 형식이 올바르지 않거나 선택한 논문 키가 아닙니다.")
+                if missing_targets:
+                    reasons.append("대상 논문 %d편에서 확인된 근거가 없습니다." % len(missing_targets))
+                if evidence_format_invalid:
+                    reasons.append("근거 목록 형식이 올바르지 않습니다.")
+                elif not evidence_raw:
+                    reasons.append("근거 구절을 제시하지 않았습니다.")
+                code = "incomplete_target_evidence" if evidence and missing_targets else "no_verified_target_evidence"
+                omit(item, code, " ".join(reasons) or "대상 논문에서 확인한 근거가 없습니다.")
+                continue
+            raw_type = item.get("gap_type")
+            gap_type = raw_type if isinstance(raw_type, str) and raw_type in GAP_TYPES else "other"
             description = item.get("description") if isinstance(item.get("description"), str) else ""
             cand = {"title": title[:300], "description": description.strip()[:4000], "gap_type": gap_type,
                     "paper_ids": paper_ids, "evidence": evidence}
             key = _gap_key(cand["title"], paper_ids)
             if key in existing:
+                omit(item, "duplicate", "같은 프로젝트에 동일한 제목과 대상 논문 조합이 이미 있습니다.")
                 continue
             existing.add(key)
             out.append(_insert_gap(con, payload.project_id, cand, "llm", result["model"]))
+            discarded = sum(rejected_evidence.values())
+            if discarded:
+                warnings.append({"title": title[:300], "code": "evidence_discarded", "count": discarded,
+                                 "reason": "확인되지 않거나 대상 논문에 속하지 않는 근거를 저장하지 않았습니다."})
+        if payload.include_omissions:
+            return {"gaps": out, "omitted": omitted, "warnings": warnings}
         return out
 
 

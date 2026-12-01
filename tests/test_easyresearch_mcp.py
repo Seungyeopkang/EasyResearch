@@ -134,6 +134,20 @@ class EasyResearchMcpTests(unittest.TestCase):
                 self.assertEqual(request.get_method(), "GET")
                 self.assertIsNone(request.data)
 
+    def test_reproduction_plan_contract_is_an_explicit_read_tool(self) -> None:
+        contract = {
+            "plan_fields_by_track": {"reproduction": {"required": [], "server_supplied": []}},
+            "reproduction_method": {"kind": "cpu_train_mean_v1"},
+        }
+        self.assertIn(server.research_experiment_plan_contract, server.PROJECT_ONLY_READ_TOOLS)
+        with mock.patch.object(server, "PROJECT_MODE", True), \
+                mock.patch.object(server, "_project_safe_json", return_value=contract) as request:
+            result = server.research_experiment_plan_contract("cycle id/with slash")
+
+        request.assert_called_once_with(
+            "GET", "/api/research-cycles/cycle%20id%2Fwith%20slash/workflow/experiment-plan-contract")
+        self.assertEqual(result, contract)
+
     def test_list_library_papers_omits_none_filters(self) -> None:
         request, _ = self.call_with_recorder(server.list_library_papers)
         self.assertEqual(request.full_url, "http://127.0.0.1:8000/api/library/papers")

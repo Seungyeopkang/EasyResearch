@@ -4,6 +4,8 @@ All library state is held in a temporary directory. Literature responses are
 mocked; experiment receipts come from the real small CPU mean runner.
 """
 import io
+import hashlib
+import hmac
 import json
 import os
 import sys
@@ -127,12 +129,23 @@ class ReproductionTrackApiTests(unittest.TestCase):
 
     def submit(self, cycle_id, operation_id, artifact):
         state = self.workflow(cycle_id)
+        if (artifact.get("verdict") == "pass" and artifact.get("verifier_run_id")
+                and "verifier_receipt" not in artifact):
+            artifact = self.with_verifier_receipt(cycle_id, state["revision"], artifact)
         response = self.client.post(f"/api/research-cycles/{cycle_id}/workflow", json={
             "action": "submit", "operation_id": operation_id,
             "expected_revision": state["revision"], "artifact": artifact, "owner": OWNER,
         }, headers=HEADERS)
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()["state"]
+
+    @staticmethod
+    def with_verifier_receipt(cycle_id, revision, artifact):
+        run_id = artifact["verifier_run_id"]
+        content = json.dumps(["easyresearch-verifier-v1", cycle_id, revision, run_id],
+                             ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        receipt = hmac.new(OWNER.encode("ascii"), content, hashlib.sha256).hexdigest()
+        return {**artifact, "verifier_receipt": receipt}
 
     def decide(self, cycle_id, state, operation_id):
         response = self.client.post(f"/api/research-cycles/{cycle_id}/workflow/decision", json={
@@ -234,6 +247,7 @@ class ReproductionTrackApiTests(unittest.TestCase):
         return {
             "hypothesis_id": hypothesis_id,
             "evaluation_id": evaluation_id,
+            "verifier_run_id": f"synthetic-reproduction-verifier-{evaluation_id}",
             "threshold": EXECUTION["max_test_rmse"],
             "verdict": "pass",
             "criteria": [
@@ -245,7 +259,11 @@ class ReproductionTrackApiTests(unittest.TestCase):
 
     def preview(self, cycle_id, artifact, expected_revision=None):
         state = self.workflow(cycle_id)
-        body = {"expected_revision": state["revision"] if expected_revision is None else expected_revision,
+        revision = state["revision"] if expected_revision is None else expected_revision
+        if (artifact.get("verdict") == "pass" and artifact.get("verifier_run_id")
+                and "verifier_receipt" not in artifact):
+            artifact = self.with_verifier_receipt(cycle_id, revision, artifact)
+        body = {"expected_revision": revision,
                 "artifact": artifact, "owner": OWNER}
         return self.client.post(f"/api/research-cycles/{cycle_id}/workflow/verification-preview",
                                 json=body, headers=HEADERS)
@@ -285,6 +303,10 @@ class ReproductionTrackApiTests(unittest.TestCase):
         plan_pending = self.submit(cycle_id, "reproduction-experiment-plan", {"plan": plan_body})
         self.assertEqual(plan_pending["phase"], "awaiting_approval")
         self.assertEqual(plan_pending["pending"]["kind"], "experiment_plan_lock")
+        review_protocol = plan_pending["pending"]["artifact"]["method_protocol"]
+        self.assertEqual([row["seed"] for row in review_protocol["split"]["per_seed"]], EXECUTION["seeds"])
+        self.assertTrue(all(row["train_count"] == 4 and row["test_count"] == 2
+                            for row in review_protocol["split"]["per_seed"]))
         locked = self.decide(cycle_id, plan_pending, "reproduction-plan-lock")
         self.assertEqual(locked["stage"], "report")
         saved = self.client.get(f"/api/research-cycles/{cycle_id}/experiment-plan")

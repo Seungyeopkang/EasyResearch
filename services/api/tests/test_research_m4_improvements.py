@@ -31,21 +31,36 @@ PRIVATE_EVIDENCE_ID = "synthetic-private-evidence-m4"
 LESSON = "Keep claims tied to the verified physical page and preserve evidence IDs."
 
 
-def mock_evaluation(*, passed=True, baseline_ratio=0.5, candidate_ratio=0.8):
+def mock_evaluation(*, passed=True, baseline_ratio=0.5, candidate_ratio=0.8,
+                    profile="auto", coverage_complete=True):
     """Return only aggregate fields from the evaluator's public result contract."""
+    totals = {"baseline": 10, "candidate": 10}
+    correct = {"baseline": int(baseline_ratio * 10), "candidate": int(candidate_ratio * 10)}
+    coverage = {}
+    for arm in ("baseline", "candidate"):
+        scored = totals[arm] if coverage_complete else min(correct[arm], totals[arm] - 1)
+        coverage[arm] = {"submitted": scored, "scored": scored, "total": totals[arm],
+                         "complete": coverage_complete}
+    options = {"temperature": 0, "num_predict": 384, "num_ctx": 4096}
+    if profile == "cpu":
+        options["num_gpu"] = 0
     return {
         "passed": passed,
         "target": "research",
-        "model": "mock:synthetic",
+        "model": "gemma:2b" if profile == "cpu" else "mock:synthetic",
+        "runtime_profile": profile,
+        "runtime_fingerprint": hashlib.sha256(f"runtime-{profile}".encode()).hexdigest(),
+        "runtime_options": options,
+        "coverage": coverage,
         "model_fingerprint": "1" * 64,
         "suite_fingerprint": "2" * 64,
         "evaluator_fingerprint": "3" * 64,
         "baseline_fingerprint": "4" * 64,
         "candidate_fingerprint": "5" * 64,
         "scores": {
-            "baseline": {"correct": int(baseline_ratio * 10), "total": 10,
+            "baseline": {"correct": correct["baseline"], "total": 10,
                          "ratio": baseline_ratio},
-            "candidate": {"correct": int(candidate_ratio * 10), "total": 10,
+            "candidate": {"correct": correct["candidate"], "total": 10,
                            "ratio": candidate_ratio},
             "improved_cases": 2 if passed else 0,
             "regressions": 0,
@@ -183,20 +198,22 @@ class ResearchM4ImprovementTests(unittest.TestCase):
         self.assertNotIn(PRIVATE_TEXT, json.dumps(proposal_response.json(), ensure_ascii=False))
         self.assertNotIn("private_note", json.dumps(proposal_response.json(), ensure_ascii=False))
 
-    def evaluate(self, proposal, result=None):
+    def evaluate(self, proposal, result=None, profile=None):
         result = result or mock_evaluation()
 
-        def local_evaluator(baseline, candidate, target):
+        def local_evaluator(baseline, candidate, target, profile="auto"):
             response = dict(result)
+            self.assertEqual(response.get("runtime_profile", "auto"), profile)
             response["baseline_fingerprint"] = hashlib.sha256(baseline.encode("utf-8")).hexdigest()
             response["candidate_fingerprint"] = hashlib.sha256(candidate.encode("utf-8")).hexdigest()
             response["suite_fingerprint"] = research_improvements._suite_fingerprint()
             response["evaluator_fingerprint"] = research_improvements._evaluator_fingerprint()
             return response
 
+        body = {} if profile is None else {"profile": profile}
         with patch.object(research_improvements, "_evaluate_candidate", side_effect=local_evaluator):
             response = self.client.post(
-                f"/api/research-improvements/{proposal['id']}/evaluate", json={}, headers=HEADERS)
+                f"/api/research-improvements/{proposal['id']}/evaluate", json=body, headers=HEADERS)
         return response
 
     def test_authenticated_sources_make_bounded_redacted_proposal_without_activation(self):
@@ -361,6 +378,53 @@ class ResearchM4ImprovementTests(unittest.TestCase):
             self.assertEqual(current["evaluation"]["evaluator_fingerprint"], new_version)
             self.assertEqual(current["evaluation"]["suite_fingerprint"], previous["evaluation"]["suite_fingerprint"])
             self.assertNotEqual(current["preview_hash"], previous["preview_hash"])
+
+    def test_evaluation_profiles_persist_and_a_different_profile_cannot_reuse_ready_result(self):
+        # An empty request body remains the backward-compatible auto profile.
+        automatic, _ = self.create_proposal("profile-default")
+        auto_response = self.evaluate(automatic)
+        self.assertEqual(auto_response.status_code, 200, auto_response.text)
+        auto_ready = auto_response.json()["proposal"]
+        self.assertEqual(auto_ready["status"], "ready_for_approval")
+        self.assertEqual(auto_ready["evaluation"]["runtime_profile"], "auto")
+
+        cpu, _ = self.create_proposal("profile-cpu")
+        cpu_response = self.evaluate(cpu, mock_evaluation(profile="cpu"), profile="cpu")
+        self.assertEqual(cpu_response.status_code, 200, cpu_response.text)
+        cpu_ready = cpu_response.json()["proposal"]
+        self.assertEqual(cpu_ready["status"], "ready_for_approval")
+        self.assertEqual(cpu_ready["evaluation"]["runtime_profile"], "cpu")
+        self.assertEqual(cpu_ready["evaluation"]["runtime_options"]["num_gpu"], 0)
+
+        changed_profile = self.client.post(
+            f"/api/research-improvements/{cpu['id']}/evaluate", json={}, headers=HEADERS)
+        self.assertEqual(changed_profile.status_code, 409, changed_profile.text)
+        current = self.client.get("/api/research-improvements", headers=HEADERS)
+        self.assertEqual(current.status_code, 200, current.text)
+        persisted = next(item for item in current.json()["items"] if item["id"] == cpu["id"])
+        self.assertEqual(persisted["status"], "ready_for_approval")
+        self.assertEqual(persisted["preview_hash"], cpu_ready["preview_hash"])
+        self.assertEqual(persisted["evaluation"], cpu_ready["evaluation"])
+
+    def test_incomplete_evaluation_is_not_ready_or_promotable(self):
+        proposal, _ = self.create_proposal("incomplete-coverage")
+        incomplete = self.evaluate(proposal, mock_evaluation(
+            passed=False, baseline_ratio=0.5, candidate_ratio=0.6,
+            coverage_complete=False))
+        self.assertEqual(incomplete.status_code, 200, incomplete.text)
+        failed = incomplete.json()["proposal"]
+        self.assertEqual(failed["status"], "evaluation_failed")
+        self.assertIsNone(failed["preview_hash"])
+        self.assertFalse(failed["evaluation"]["coverage"]["candidate"]["complete"])
+        self.assertLess(failed["evaluation"]["coverage"]["candidate"]["scored"],
+                        failed["evaluation"]["scores"]["candidate"]["total"])
+        decision = self.client.post(
+            f"/api/research-improvements/{proposal['id']}/decision",
+            json={"hash": "0" * 64, "decision": "approve"}, headers=HEADERS)
+        self.assertEqual(decision.status_code, 409, decision.text)
+        active = self.client.get("/api/research-improvements/active")
+        self.assertEqual(active.status_code, 200, active.text)
+        self.assertNotIn(failed["candidate"][0]["text"], json.dumps(active.json(), ensure_ascii=False))
 
     def test_concurrent_approvals_have_one_winner_and_stale_baseline_is_rejected(self):
         first, _ = self.create_proposal("race-a")

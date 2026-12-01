@@ -153,8 +153,8 @@ class ProposalCreate(StrictModel):
         return value.strip()
 
 
-class EmptyRequest(StrictModel):
-    pass
+class EvaluationRequest(StrictModel):
+    profile: Literal["auto", "cpu"] = "auto"
 
 
 class DecisionRequest(StrictModel):
@@ -486,11 +486,11 @@ def _approval_hash(proposal: dict) -> str:
     })
 
 
-def _evaluate_candidate(baseline: str, candidate: str, target: str) -> dict:
+def _evaluate_candidate(baseline: str, candidate: str, target: str, *, profile: str = "auto") -> dict:
     # Lazy import lets storage/API-only operations work while an evaluator is
     # absent during development. The evaluator itself owns hidden-set handling.
     from . import research_improvement_eval
-    return research_improvement_eval.evaluate(baseline=baseline, candidate=candidate, target=target)
+    return research_improvement_eval.evaluate(baseline=baseline, candidate=candidate, target=target, profile=profile)
 
 
 def _suite_fingerprint() -> str:
@@ -530,6 +530,43 @@ def _safe_reason_counts(value: Any) -> Optional[dict[str, int]]:
             return None
         result[key] = valid
     return result
+
+
+_RUNTIME_FIELDS = ("runtime_profile", "runtime_fingerprint", "runtime_options", "coverage")
+_RUNTIME_TIMING_FIELDS = ("setup", "payload_build", "baseline_load", "baseline_prompt_eval",
+                          "baseline_generation", "baseline_model_total", "candidate_load", "candidate_prompt_eval",
+                          "candidate_generation", "candidate_model_total")
+
+
+def _safe_runtime(value: dict, scores: dict) -> Optional[dict]:
+    if not any(key in value for key in _RUNTIME_FIELDS):
+        return {}  # Older evaluations did not record runtime metadata.
+    profile = value.get("runtime_profile")
+    fingerprint = value.get("runtime_fingerprint")
+    options = value.get("runtime_options")
+    coverage = value.get("coverage")
+    if (profile not in ("auto", "cpu") or not isinstance(fingerprint, str)
+            or not _sha_re.fullmatch(fingerprint) or not isinstance(options, dict)
+            or not {"temperature", "num_predict", "num_ctx"} <= options.keys()
+            or not options.keys() <= {"temperature", "num_predict", "num_ctx", "num_gpu", "num_thread", "num_batch"}
+            or any(_safe_int(option) is None for option in options.values())
+            or (profile == "cpu" and options.get("num_gpu") != 0)
+            or not isinstance(coverage, dict) or set(coverage) != {"baseline", "candidate"}):
+        return None
+    clean_coverage = {}
+    for arm in ("baseline", "candidate"):
+        stats = coverage[arm]
+        if not isinstance(stats, dict) or set(stats) != {"submitted", "scored", "total", "complete"}:
+            return None
+        submitted, scored, total = (_safe_int(stats[key]) for key in ("submitted", "scored", "total"))
+        if (None in (submitted, scored, total) or not scores[arm]["correct"] <= scored <= submitted <= total
+                or total != scores[arm]["total"] or type(stats["complete"]) is not bool
+                or stats["complete"] != (total > 0 and scored == total)
+                or (value["passed"] and not stats["complete"])):
+            return None
+        clean_coverage[arm] = dict(stats)
+    return {"runtime_profile": profile, "runtime_fingerprint": fingerprint,
+            "runtime_options": dict(options), "coverage": clean_coverage}
 
 
 def _safe_evaluation(value: Any, target: str) -> Optional[dict]:
@@ -590,7 +627,7 @@ def _safe_evaluation(value: Any, target: str) -> Optional[dict]:
         if counts is None:
             return None
         if value["passed"] and any(counts.get(reason, 0) for reason in (
-                "execution_error", "time_budget", "malformed_json", "response_schema", "case_coverage")):
+                "execution_error", "request_timeout", "time_budget", "malformed_json", "response_schema", "case_coverage")):
             return None
         clean_failures[arm] = counts
     timing = value.get("timing_ms")
@@ -602,6 +639,12 @@ def _safe_evaluation(value: Any, target: str) -> Optional[dict]:
         if number is None:
             return None
         clean_timing[key] = number
+    for key in _RUNTIME_TIMING_FIELDS:
+        if key in timing:
+            number = _safe_int(timing[key])
+            if number is None:
+                return None
+            clean_timing[key] = number
     tokens = value.get("tokens")
     if not isinstance(tokens, dict):
         return None
@@ -611,10 +654,13 @@ def _safe_evaluation(value: Any, target: str) -> Optional[dict]:
         if number is None:
             return None
         clean_tokens[key] = number
+    runtime = _safe_runtime(value, clean_scores)
+    if runtime is None:
+        return None
     return {
         "passed": value["passed"], "target": target, "model": model, **fingerprints,
         "scores": clean_scores, "failures_by_reason": clean_failures,
-        "timing_ms": clean_timing, "tokens": clean_tokens,
+        "timing_ms": clean_timing, "tokens": clean_tokens, **runtime,
     }
 
 
@@ -684,7 +730,7 @@ def create_research_improvement(payload: ProposalCreate):
 
 
 @router.post("/api/research-improvements/{proposal_id}/evaluate")
-def evaluate_research_improvement(payload: EmptyRequest,
+def evaluate_research_improvement(payload: EvaluationRequest,
                                  proposal_id: str = ApiPath(min_length=1, max_length=128)):
     if not _eval_lock.acquire(blocking=False):
         raise HTTPException(409, "A research improvement evaluation is already in progress.")
@@ -711,6 +757,8 @@ def evaluate_research_improvement(payload: EmptyRequest,
                     raise HTTPException(409, "The stored evaluation does not match the exact candidate and baseline.")
                 if (suite_now == proposal["evaluation"].get("suite_fingerprint")
                         and evaluator_now == proposal["evaluation"].get("evaluator_fingerprint")):
+                    if safe_ready.get("runtime_profile", "auto") != payload.profile:
+                        raise HTTPException(409, "The pending approval belongs to a different evaluation profile.")
                     return _proposal_response(proposal, replayed=True)
                 proposal["status"] = "evaluation_failed"
                 failure_code = ("evaluation_suite_changed" if suite_now != proposal["evaluation"].get("suite_fingerprint")
@@ -735,9 +783,11 @@ def evaluate_research_improvement(payload: EmptyRequest,
         safe_evaluation: Optional[dict]
         failure_code = "evaluation_unavailable"
         try:
-            raw_evaluation = _evaluate_candidate(baseline_text, candidate_text, proposal["target"])
+            args = (baseline_text, candidate_text, proposal["target"])
+            raw_evaluation = _evaluate_candidate(*args, profile=payload.profile) if payload.profile == "cpu" else _evaluate_candidate(*args)
             safe_evaluation = _safe_evaluation(raw_evaluation, proposal["target"])
-            if safe_evaluation is None:
+            if safe_evaluation is None or safe_evaluation.get("runtime_profile", "auto") != payload.profile:
+                safe_evaluation = None
                 failure_code = "invalid_evaluation_result"
             elif (safe_evaluation["baseline_fingerprint"] != _hash_text(baseline_text)
                   or safe_evaluation["candidate_fingerprint"] != _hash_text(candidate_text)):

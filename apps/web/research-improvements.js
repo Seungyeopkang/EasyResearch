@@ -47,6 +47,7 @@ export function mountResearchImprovements({api, post, esc}, section) {
   let proposals = [];
   let selected = null;
   let busy = false;
+  let refreshVersion = 0;
 
   function show(item, focus = false) {
     selected = item.id;
@@ -62,10 +63,12 @@ export function mountResearchImprovements({api, post, esc}, section) {
         <ul>${item.source_refs.map(ref => `<li>${esc(sourceLabels[ref.kind] || ref.kind)}
           ${esc(ref.reason_code || '')} · <code>${esc(ref.id)}</code></li>`).join('')}</ul></details>
       ${evaluation ? renderEvaluation(evaluation, esc) : '<p>보호된 합성 사례를 로컬 모델로 A/B 평가합니다.</p>'}
+      ${canEvaluate && !canApprove ? '<p class="help">CPU 전용 평가는 설치된 gemma:2b로 같은 사례를 비교합니다.</p>' : ''}
       ${canApprove ? `<p>승인하면 표시된 지침을 다음 Claude 연구에서 사용합니다.</p>
         <p>승인 대상 SHA-256 <code>${esc(item.preview_hash)}</code></p>` : ''}
       <div class="actions">
-        ${canEvaluate ? `<button type="button" class="${canApprove ? 'secondary' : 'primary'}" data-evaluate>${canApprove ? '로컬 평가 다시 확인' : '로컬 A/B 평가'}</button>` : ''}
+        ${canEvaluate ? `<button type="button" class="${canApprove ? 'secondary' : 'primary'}" data-evaluate="${evaluation?.runtime_profile === 'cpu' && canApprove ? 'cpu' : 'auto'}">${canApprove ? '로컬 평가 다시 확인' : '로컬 A/B 평가'}</button>` : ''}
+        ${canEvaluate && !canApprove ? '<button type="button" class="secondary" data-evaluate="cpu">CPU로 A/B 평가</button>' : ''}
         ${item.preview_hash && !['approved', 'rejected'].includes(item.status)
           ? '<button type="button" class="secondary" data-decision="reject">개선안 거절</button>' : ''}
         ${canApprove ? '<button type="button" class="primary" data-decision="approve">지침 승인 및 적용</button>' : ''}
@@ -73,10 +76,12 @@ export function mountResearchImprovements({api, post, esc}, section) {
     if (focus) detail.querySelector('h3').focus();
   }
 
-  async function refresh(focus = false) {
+  async function refresh(focus = false, announce = false) {
+    const version = ++refreshVersion;
+    if (announce) status.textContent = '개선안을 새로고침하는 중입니다.';
     try {
       const result = await api(ENDPOINT);
-      if (!section.isConnected) return;
+      if (!section.isConnected || version !== refreshVersion) return;
       proposals = result.items;
       list.innerHTML = proposals.map(item => `<li><button type="button" class="secondary" data-proposal="${esc(item.id)}">
         ${esc(targets[item.target] || item.target)} · ${esc(item.id.slice(0, 8))}</button>
@@ -84,9 +89,10 @@ export function mountResearchImprovements({api, post, esc}, section) {
       const item = proposals.find(proposal => proposal.id === selected);
       if (item) show(item, focus);
       else detail.textContent = '';
-      if (!proposals.length && !status.textContent) status.textContent = '저장된 개선안이 없습니다.';
+      if (!proposals.length) status.textContent = '저장된 개선안이 없습니다.';
+      else if (announce) status.textContent = `개선안 ${proposals.length}개를 새로고침했습니다.`;
     } catch {
-      status.textContent = '개선안을 불러오지 못했습니다.';
+      if (section.isConnected && version === refreshVersion) status.textContent = '개선안을 불러오지 못했습니다. 새로고침으로 다시 시도할 수 있습니다.';
     }
   }
 
@@ -120,7 +126,7 @@ export function mountResearchImprovements({api, post, esc}, section) {
   section.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button || busy) return;
-    if (button.hasAttribute('data-refresh')) return void refresh();
+    if (button.hasAttribute('data-refresh')) return void refresh(false, true);
     if (button.dataset.proposal) {
       const item = proposals.find(proposal => proposal.id === button.dataset.proposal);
       if (item) show(item, true);
@@ -130,7 +136,9 @@ export function mountResearchImprovements({api, post, esc}, section) {
     if (!item) return;
     const path = `${ENDPOINT}/${encodeURIComponent(item.id)}`;
     if (button.hasAttribute('data-evaluate')) {
-      void run(() => post(`${path}/evaluate`, {}), '로컬 모델로 A/B 평가 중입니다. 결과가 나올 때까지 기다려 주세요.',
+      const profile = button.dataset.evaluate === 'cpu' ? 'cpu' : 'auto';
+      const device = profile === 'cpu' ? 'CPU에서 gemma:2b로' : '로컬 모델로';
+      void run(() => post(`${path}/evaluate`, {profile}), `${device} A/B 평가 중입니다. 결과가 나올 때까지 기다려 주세요.`,
         proposal => proposal.status === 'ready_for_approval' ? '평가를 통과했습니다. 지침을 검토하세요.' : '평가가 끝났습니다. 결과를 확인하세요.');
     } else if (button.dataset.decision) {
       const decision = button.dataset.decision;
@@ -150,20 +158,40 @@ export function mountResearchImprovements({api, post, esc}, section) {
 function renderEvaluation(result, esc) {
   if (result.error_code) return `<p>${esc(evaluationErrors[result.error_code] || '평가를 완료하지 못했습니다.')}</p>`;
   const seconds = ms => Number.isFinite(ms) ? `${(ms / 1000).toFixed(1)}초` : '–';
-  const incomplete = Object.values(result.failures_by_reason || {})
-    .some(arm => arm.execution_error > 0 || arm.time_budget > 0);
+  const failures = Object.values(result.failures_by_reason || {});
+  const timeout = failures.some(arm => arm.time_budget > 0);
+  const requestTimeout = failures.some(arm => arm.request_timeout > 0);
+  const unavailable = failures.some(arm => arm.execution_error > 0);
+  const incomplete = timeout || requestTimeout || unavailable || Object.values(result.coverage || {}).some(arm => !arm.complete);
+  const mode = result.runtime_profile === 'cpu' ? ' · CPU 전용' : '';
+  const timing = result.timing_ms || {};
+  const phase = key => Number.isFinite(timing[`baseline_${key}`]) && Number.isFinite(timing[`candidate_${key}`])
+    ? seconds(timing[`baseline_${key}`] + timing[`candidate_${key}`]) : '–';
+  const runtime = Number.isFinite(timing.setup) ? `<details><summary>실행 시간 상세</summary><dl>
+    <dt>모델·평가 세트 확인</dt><dd>${esc(seconds(timing.setup))}</dd>
+    <dt>Ollama 모델 로딩 합계</dt><dd>${esc(phase('load'))}</dd>
+    <dt>Ollama 입력 처리 합계</dt><dd>${esc(phase('prompt_eval'))}</dd>
+    <dt>Ollama 응답 생성 합계</dt><dd>${esc(phase('generation'))}</dd></dl></details>` : '';
+  const coverage = result.coverage ? `<dt>기존 지침 채점 가능 응답</dt><dd>${esc(result.coverage.baseline.scored)} / ${esc(result.coverage.baseline.total)}</dd>
+    <dt>후보 지침 채점 가능 응답</dt><dd>${esc(result.coverage.candidate.scored)} / ${esc(result.coverage.candidate.total)}</dd>` : '';
+  const model = `${result.model || '확인 불가'}${mode}`;
   if (incomplete) {
-    return `<h4>블라인드 A/B 평가</h4><p>로컬 모델 비교를 완료하지 못했습니다.</p>
-      <dl><dt>로컬 모델</dt><dd>${esc(result.model || '확인 불가')}</dd>
-        <dt>중단까지 걸린 시간</dt><dd>${esc(seconds(result.timing_ms?.total))}</dd></dl>`;
+    const reason = timeout ? '제한 시간 안에 평가를 끝내지 못했습니다.'
+      : requestTimeout ? '개별 Ollama 요청이 응답 제한 시간을 초과했습니다.'
+      : unavailable ? 'Ollama가 요청을 끝내지 못했습니다. 실행 상태와 설치된 모델을 확인하세요.'
+      : '일부 응답에서 필요한 항목이나 문항을 확인하지 못했습니다.';
+    return `<h4>블라인드 A/B 평가</h4><p>${esc(reason)} 승인 가능한 결과가 없습니다.</p>
+      <dl><dt>로컬 모델</dt><dd>${esc(model)}</dd>${coverage}
+        <dt>전체 경과 시간</dt><dd>${esc(seconds(timing.total))}</dd></dl>${runtime}`;
   }
   const format = arm => arm ? `${arm.correct} / ${arm.total}` : '–';
   const scores = result.scores;
   return `<h4>블라인드 A/B 평가</h4>
-    <dl><dt>로컬 모델</dt><dd>${esc(result.model || '확인 불가')}</dd>
+    <dl><dt>로컬 모델</dt><dd>${esc(model)}</dd>${coverage}
+      <dt>전체 경과 시간</dt><dd>${esc(seconds(timing.total))}</dd>
       <dt>기존 지침</dt><dd>${esc(format(scores?.baseline))} · ${esc(seconds(result.timing_ms?.baseline))}</dd>
       <dt>후보 지침</dt><dd>${esc(format(scores?.candidate))} · ${esc(seconds(result.timing_ms?.candidate))}</dd>
       ${scores ? `<dt>개선된 사례</dt><dd>${esc(scores.improved_cases ?? '–')}</dd>
         <dt>퇴행 사례</dt><dd>${esc(scores.regressions ?? '–')}</dd>` : ''}
-      <dt>결과</dt><dd>${result.passed ? '통과' : '기준 미달'}</dd></dl>`;
+      <dt>결과</dt><dd>${result.passed ? '통과' : '기준 미달'}</dd></dl>${runtime}`;
 }

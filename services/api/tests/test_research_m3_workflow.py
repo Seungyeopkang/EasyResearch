@@ -4,6 +4,7 @@ These cases use a temporary library, a mocked OpenAlex provider, and synthetic
 PDF page text. They exercise the public API and existing M2 approval paths.
 """
 import hashlib
+import hmac
 import io
 import json
 import os
@@ -173,7 +174,20 @@ class ResearchM3WorkflowTests(unittest.TestCase):
         return self.client.post(f"/api/research-cycles/{cycle_id}/workflow", json=body, headers=HEADERS)
 
     def submit(self, cycle_id, operation_id, artifact, *, revision=None):
+        if revision is None:
+            revision = self.workflow(cycle_id)["revision"]
+        if (artifact.get("verdict") == "pass" and artifact.get("verifier_run_id")
+                and "verifier_receipt" not in artifact):
+            artifact = self.with_verifier_receipt(cycle_id, revision, artifact)
         return self.act(cycle_id, "submit", operation_id, revision=revision, artifact=artifact)
+
+    @staticmethod
+    def with_verifier_receipt(cycle_id, revision, artifact):
+        run_id = artifact["verifier_run_id"]
+        content = json.dumps(["easyresearch-verifier-v1", cycle_id, revision, run_id],
+                             ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        receipt = hmac.new(OWNER.encode("ascii"), content, hashlib.sha256).hexdigest()
+        return {**artifact, "verifier_receipt": receipt}
 
     def decide(self, cycle_id, state, decision, operation_id, *, digest=None, revision=None):
         body = {
@@ -250,7 +264,8 @@ class ResearchM3WorkflowTests(unittest.TestCase):
         self.initial_search_request_ids = list(request_ids)
         return {"request_ids": request_ids, "owner": OWNER}
 
-    def passing_verification_artifact(self, hypothesis, evaluation_id="synthetic-evaluation-m3"):
+    def passing_verification_artifact(self, hypothesis, evaluation_id="synthetic-evaluation-m3",
+                                      verifier_run_id=None):
         counter_query = "synthetic contradictory counter search " + evaluation_id
         counter_search_id = self.approved_search(counter_query, "W904")
         criteria = []
@@ -266,6 +281,7 @@ class ResearchM3WorkflowTests(unittest.TestCase):
         ]
         return {
             "evaluation_id": evaluation_id,
+            "verifier_run_id": verifier_run_id or f"synthetic-verifier-run-{evaluation_id}",
             "hypothesis_id": hypothesis["hypothesis_id"],
             "verdict": "pass",
             "threshold": hypothesis["threshold"],
@@ -904,6 +920,39 @@ class ResearchM3WorkflowTests(unittest.TestCase):
         self.assertEqual(last_result["reason_codes"], ["A1"])
         self.assertEqual(last_result["verification_issues"], preview["issues"])
 
+    def test_missing_counter_proof_can_be_corrected_for_same_hypothesis(self):
+        self.set_policy("mostly_automatic")
+        cycle_id = self.create_cycle()
+        _, hypothesis = self.reach_verification(cycle_id)
+        complete = self.passing_verification_artifact(
+            hypothesis, "synthetic-counter-proof-initial", "synthetic-verifier-counter-initial")
+        request_ids = list(complete["counter_search_request_ids"])
+        missing_proof = {**complete, "counter_search_request_ids": []}
+
+        first = self.submit(cycle_id, "m3-counter-proof-missing", missing_proof)
+        self.assertEqual(first.status_code, 200, first.text)
+        failed_state = first.json()["state"]
+        self.assertEqual(failed_state["stage"], "verification")
+        self.assertEqual(failed_state["phase"], "ready")
+        self.assertEqual(failed_state["last_result"]["reason_codes"], ["A3"])
+        self.assertIn("counter_search_required", {
+            issue["code"] for issue in failed_state["last_result"]["verification_issues"]})
+        self.assertEqual(failed_state["rejections"][-1]["reason_code"], "A3")
+        self.assertNotIn("hypothesis_signature", failed_state["rejections"][-1],
+                         "a missing counter-search receipt must not reject the hypothesis itself")
+
+        corrected = {**complete,
+                     "evaluation_id": "synthetic-counter-proof-corrected",
+                     "verifier_run_id": "synthetic-verifier-counter-corrected",
+                     "counter_search_request_ids": request_ids}
+        recovered = self.submit(cycle_id, "m3-counter-proof-corrected", corrected)
+        self.assertEqual(recovered.status_code, 200, recovered.text)
+        recovered_state = recovered.json()["state"]
+        self.assertEqual(recovered_state["stage"], "verification")
+        self.assertEqual(recovered_state["last_result"]["verdict"], "pass")
+        self.assertEqual(recovered_state["last_result"]["consistent_checks"], 1)
+        self.assertEqual(recovered_state["rejections"], failed_state["rejections"])
+
     def test_successful_workflow_requires_verified_search_quote_and_locked_plan(self):
         self.set_policy("mostly_automatic")
         before_rows = self.source_snapshot()
@@ -923,7 +972,11 @@ class ResearchM3WorkflowTests(unittest.TestCase):
         drafted = self.commit_stage(cycle_id, "m3-final-hypothesis", hypothesis)
         self.assertEqual(drafted["stage"], "verification")
         first_evaluation_artifact = self.passing_verification_artifact(
-            hypothesis, "synthetic-evaluation-m3-1")
+            hypothesis, "synthetic-evaluation-m3-1", "synthetic-verifier-invocation-1")
+        stale = self.with_verifier_receipt(cycle_id, drafted["revision"] - 1, first_evaluation_artifact)
+        stale_response = self.submit(cycle_id, "m3-stale-worker-receipt", stale)
+        self.assertEqual(stale_response.status_code, 422, stale_response.text)
+        self.assertEqual(self.workflow(cycle_id)["revision"], drafted["revision"])
         first_evaluation = self.submit(cycle_id, "m3-final-verdict-first", first_evaluation_artifact)
         self.assertEqual(first_evaluation.status_code, 200, first_evaluation.text)
         self.assertEqual(first_evaluation.json()["state"]["stage"], "verification")
@@ -933,8 +986,17 @@ class ResearchM3WorkflowTests(unittest.TestCase):
         duplicate_response = self.submit(cycle_id, "m3-final-verdict-first-normalized-duplicate",
                                          normalized_duplicate)
         self.assertEqual(duplicate_response.status_code, 409, duplicate_response.text)
+        repeated_invocation = self.passing_verification_artifact(
+            hypothesis, "synthetic-evaluation-m3-2-reused", "synthetic-verifier-invocation-1")
+        blocked_second = self.submit(cycle_id, "m3-final-verdict-second-reused", repeated_invocation)
+        self.assertEqual(blocked_second.status_code, 422, blocked_second.text)
+        self.assertIn("fresh independent verifier invocation", blocked_second.text)
+        self.assertEqual(self.workflow(cycle_id), first_evaluation.json()["state"])
+
         verified = self.commit_stage(cycle_id, "m3-final-verdict-second",
-                                     self.passing_verification_artifact(hypothesis, "synthetic-evaluation-m3-2"))
+                                     self.passing_verification_artifact(
+                                         hypothesis, "synthetic-evaluation-m3-2",
+                                         "synthetic-verifier-invocation-2"))
         self.assertEqual(verified["stage"], "contribution")
         contribution = self.commit_stage(cycle_id, "m3-final-contribution", {
             "summary": "The synthetic intervention has a measurable precision effect.",

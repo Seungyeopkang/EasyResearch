@@ -19,7 +19,7 @@ export function experimentFailureMessage(reason) {
   return Object.hasOwn(failureMessages, reason) ? failureMessages[reason] : '';
 }
 
-export async function mountResearchExperiment({api, post, esc}, outlet, cyclePath) {
+export async function mountResearchExperiment({api, post, esc, onChange}, outlet, cyclePath) {
   const endpoint = `${cyclePath}/experiment-runs`;
   outlet.innerHTML = `<section class="claude-detail" aria-labelledby="experiment-run-title">
     <h4 id="experiment-run-title" tabindex="-1">잠금 계획 CPU 실험</h4>
@@ -31,6 +31,8 @@ export async function mountResearchExperiment({api, post, esc}, outlet, cyclePat
   const previewBox = outlet.querySelector('[data-run-preview]');
   const history = outlet.querySelector('[data-run-history]');
   let pendingRequest = null;
+  let loadVersion = 0;
+  let previewConfirmed = false;
 
   function render({preview, runs, reason}) {
     if (pendingRequest && pendingRequest.preview_hash !== preview?.preview_hash) pendingRequest = null;
@@ -41,9 +43,11 @@ export async function mountResearchExperiment({api, post, esc}, outlet, cyclePat
       status.textContent = `저장된 실험 요청을 확인했습니다. ${statuses[recovered.status] || recovered.status}`;
     }
     const needsResult = runs.some(run => run.status === 'running');
-    const docker = preview?.execution?.kind === 'cpu_docker_predictions_v1';
+    const generic = preview?.execution?.kind === 'cpu_docker_metric_v1';
+    const docker = generic || preview?.execution?.kind === 'cpu_docker_predictions_v1';
     previewBox.innerHTML = preview ? `
-      <p>${docker ? '표시된 Python 코드와 로컬 Docker 이미지로 CPU 실험을 실행합니다. 앱이 홀드아웃 RMSE를 계산합니다.'
+      <p>${generic ? '잠근 Python 코드와 Docker 이미지로 CPU 학습을 실행하고 프로그램이 반환한 지표를 기록합니다.'
+        : docker ? '표시된 Python 코드와 로컬 Docker 이미지로 CPU 실험을 실행합니다. 앱이 홀드아웃 RMSE를 계산합니다.'
         : '잠긴 숫자 데이터와 시드로 평균 예측 기준선을 실행합니다. RMSE와 한도를 비교합니다.'}</p>
       <dl><dt>잠금 계획 SHA-256</dt><dd><code>${esc(preview.plan_hash)}</code></dd>
         <dt>실행 코드 SHA-256</dt><dd><code>${esc(preview.code_sha256)}</code></dd>
@@ -52,9 +56,11 @@ export async function mountResearchExperiment({api, post, esc}, outlet, cyclePat
           <dt>격리 실행기 SHA-256</dt><dd><code>${esc(preview.runner_sha256)}</code></dd>` : ''}
         <dt>실행 미리보기 SHA-256</dt><dd><code>${esc(preview.preview_hash)}</code></dd>
         <dt>시드</dt><dd>${esc(preview.execution.seeds.join(', '))}</dd>
-        <dt>평균 RMSE 한도</dt><dd>${esc(preview.execution.max_test_rmse)}</dd></dl>
-      <details open><summary>입력 숫자 ${esc(preview.execution.values.length)}개</summary>
-        <pre tabindex="0" aria-label="실험에 사용할 숫자">${esc(JSON.stringify(preview.execution.values))}</pre>
+        ${generic ? `<dt>평균 지표 기준</dt><dd>${esc(preview.execution.metric_name)}
+          ${preview.execution.metric_direction === 'higher_is_better' ? '≥' : '≤'} ${esc(preview.execution.metric_threshold)}</dd>`
+          : `<dt>평균 RMSE 한도</dt><dd>${esc(preview.execution.max_test_rmse)}</dd>`}</dl>
+      <details open><summary>${generic ? '실험 입력 JSON' : `입력 숫자 ${esc(preview.execution.values.length)}개`}</summary>
+        <pre tabindex="0" aria-label="실험에 사용할 입력">${esc(JSON.stringify(generic ? preview.execution.data : preview.execution.values, null, generic ? 2 : 0))}</pre>
       </details>
       ${docker ? `<details open><summary>컨테이너에서 실행할 Python 코드</summary>
         <pre tabindex="0" aria-label="컨테이너에서 실행할 Python 코드">${esc(preview.execution.code)}</pre></details>` : ''}
@@ -63,8 +69,9 @@ export async function mountResearchExperiment({api, post, esc}, outlet, cyclePat
       </div>` : `<p>${reason === 'execution_spec_missing' ? '잠금 계획에 CPU 실행 사양이 없습니다.' : '현재 실행할 수 있는 잠금 계획이 없습니다.'}</p>`;
     history.innerHTML = runs.length ? `<h5>실험 기록</h5><ul>${runs.map(run => {
       const reason = experimentFailureMessage(run.failure_reason);
-      return `<li><details><summary>${esc(statuses[run.status] || run.status)}${typeof run.mean_test_rmse === 'number'
-        ? ` · 평균 RMSE ${esc(run.mean_test_rmse)} · ${esc(outcomes[run.outcome] || run.outcome)}` : ''} · ${esc(run.id)}</summary>
+      const score = run.mean_metric_value ?? run.mean_test_rmse;
+      return `<li><details><summary>${esc(statuses[run.status] || run.status)}${typeof score === 'number'
+        ? ` · 평균 ${esc(run.metric === 'test_rmse' ? 'RMSE' : run.metric)} ${esc(score)} · ${esc(outcomes[run.outcome] || run.outcome)}` : ''} · ${esc(run.id)}</summary>
         ${run.seed_results?.length === 1 && run.status === 'completed' ? '<p>시드 1개의 탐색적 측정입니다.</p>' : ''}
         ${reason ? `<p>${esc(reason)}</p>` : ''}
         <pre tabindex="0" aria-label="실험 결과와 재현 정보">${esc(JSON.stringify(run, null, 2))}</pre>
@@ -75,18 +82,27 @@ export async function mountResearchExperiment({api, post, esc}, outlet, cyclePat
   }
 
   async function load(manual = false) {
+    const version = ++loadVersion;
+    previewConfirmed = false;
+    const execute = previewBox.querySelector('[data-execute]');
+    if (execute) execute.disabled = true;
     status.textContent = '실험 기록을 불러오는 중입니다.';
     try {
       const result = await api(endpoint);
-      if (outlet.isConnected) {
-        render(result);
-        if (manual) status.textContent = '실험 기록을 새로고침했습니다.';
-        else if (status.textContent === '실험 기록을 불러오는 중입니다.') status.textContent = '';
+      if (!outlet.isConnected || version !== loadVersion) return;
+      render(result);
+      previewConfirmed = true;
+      if (manual) {
+        status.textContent = '실험 기록을 새로고침했습니다.';
+        void onChange?.();
       }
+      else if (status.textContent === '실험 기록을 불러오는 중입니다.') status.textContent = '';
     } catch (error) {
-      if (outlet.isConnected) {
+      if (outlet.isConnected && version === loadVersion) {
         const detail = error?.message || '서버에 연결할 수 없습니다.';
-        status.textContent = `실험 기록을 불러오지 못했습니다 (${detail}). 새로고침으로 다시 확인할 수 있습니다.`;
+        status.textContent = `실험 기록을 불러오지 못했습니다 (${detail}). 표시된 기록과 미리보기는 이전 상태일 수 있습니다. 새로고침으로 다시 확인하려면 ‘실험 기록 새로고침’ 버튼을 누르세요. 최신 상태가 확인된 뒤에 실행할 수 있습니다.`;
+        const staleExecute = previewBox.querySelector('[data-execute]');
+        if (staleExecute) staleExecute.disabled = true;
       }
     }
   }
@@ -106,17 +122,19 @@ export async function mountResearchExperiment({api, post, esc}, outlet, cyclePat
       await load();
       if (!status.textContent.startsWith('실험 기록을 불러오지 못했습니다')) status.textContent = savedMessage;
       outlet.querySelector('h4').focus();
+      void onChange?.();
     } catch (error) {
       if (!outlet.isConnected) return;
       if (error.status === 409) {
         const conflictMessage = `현재 실행 상태나 잠금 미리보기를 확인하세요 (${error.message}).`;
         await load();
         if (!status.textContent.startsWith('실험 기록을 불러오지 못했습니다')) status.textContent = conflictMessage;
+        void onChange?.();
       } else {
         status.textContent = `실험 결과를 확인하지 못했습니다 (${error?.message || '서버에 연결할 수 없습니다.'}). 실험 기록을 새로고침하거나 같은 요청을 다시 확인하세요.`;
       }
     } finally {
-      if (button.isConnected) button.disabled = false;
+      if (button.isConnected) button.disabled = !previewConfirmed;
     }
   }
 

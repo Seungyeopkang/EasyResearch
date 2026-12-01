@@ -29,6 +29,7 @@ class FakeLLM:
 
     def __init__(self):
         self.calls = []
+        self.configs = []
         self.plan_responses = [["image segmentation transformer", "efficient segmentation survey"]]
         self.fail_once = {}
         self.network_error = False
@@ -53,6 +54,7 @@ class FakeLLM:
     def __call__(self, config, messages, *, json_output, max_tokens, **_):
         stage = self.stage_of(messages[0]["content"])
         self.calls.append((stage, messages))
+        self.configs.append(dict(config))
         if self.network_error and stage == "chat":
             raise llm.LLMError("network_error", "AI 서버에 연결할 수 없습니다.")
         if self.fail_once.get(stage, 0) > 0:
@@ -406,11 +408,62 @@ class ResearchAgentTests(unittest.TestCase):
         self.assertEqual(preview.status_code, 200, preview.text)
         self.assertTrue(preview.json()["external"])
         self.assertIn("외부 서버", preview.json()["policy"])
+        self.assertIn("example.test", preview.json()["policy"])
         self.assertEqual(self.post("/api/research-runs", body).status_code, 409)
         self.assertEqual(self.post("/api/research-runs", {**body, "preview_hash": "0" * 64}).status_code, 409)
         created = self.post("/api/research-runs", {**body, "preview_hash": preview.json()["preview_hash"]})
         self.assertEqual(created.status_code, 201, created.text)
         self.assertEqual(created.json()["run"]["status"], "ready")
+
+    def test_different_routes_with_the_same_display_label_require_separate_approval(self):
+        configs = [{**EXTERNAL, "base_url": "https://example.test/model?tenant=" + tenant} for tenant in ("one", "two")]
+        previews = [llm.preview([{"role": "user", "content": "synthetic"}], config=config,
+                                purpose="test") for config in configs]
+        self.assertEqual(previews[0]["destination"], previews[1]["destination"])
+        self.assertNotEqual(previews[0]["destination_hash"], previews[1]["destination_hash"])
+        self.assertNotIn("tenant=", json.dumps(previews))
+
+    def test_destination_change_requires_new_preview_and_approval_then_resumes_same_run(self):
+        run_id = self.start_run()
+        first = self.step(run_id)
+        self.assertEqual(first["run"]["id"], run_id)
+        self.assertEqual(first["steps"][-1]["stage"], "plan_queries")
+        self.assertEqual(first["steps"][-1]["status"], "done")
+        self.assertEqual([config["base_url"] for config in self.fake.configs], [LOCAL["base_url"]])
+
+        llm.save_config(dict(EXTERNAL))
+        paused = self.advance(run_id)
+        self.assertEqual(paused["run"]["id"], run_id)
+        self.assertEqual(paused["run"]["status"], "awaiting_consent")
+        self.assertEqual(paused["run"]["stage"], "problems")
+        self.assertEqual(paused["steps"][-1]["status"], "awaiting_consent")
+        self.assertEqual(len(self.fake.calls), 1,
+                         "the external model must not run before the changed destination is approved")
+
+        consent = self.post(f"/api/research-runs/{run_id}/consent-preview", {})
+        self.assertEqual(consent.status_code, 200, consent.text)
+        shown = consent.json()["preview"]
+        self.assertTrue(shown["external"])
+        self.assertEqual(shown["host"], "example.test")
+        self.assertEqual(consent.json()["mode"], "advance")
+        self.assertTrue(shown["messages"])
+
+        approved = self.post(f"/api/research-runs/{run_id}/approve-destination", {
+            "preview_hash": shown["preview_hash"],
+        })
+        self.assertEqual(approved.status_code, 200, approved.text)
+        self.assertEqual(approved.json()["run"]["id"], run_id)
+        self.assertEqual(approved.json()["approved_mode"], "advance")
+        self.assertEqual(approved.json()["run"]["status"], "ready")
+        self.assertEqual(approved.json()["run"]["stage"], "problems")
+
+        resumed = self.advance(run_id)
+        self.assertEqual(resumed["run"]["id"], run_id)
+        problem_steps = [step for step in resumed["steps"] if step["stage"] == "problems"]
+        self.assertEqual(problem_steps[-1]["status"], "done")
+        self.assertIn("problems", [stage for stage, _ in self.fake.calls])
+        self.assertEqual(self.fake.configs[0]["base_url"], LOCAL["base_url"])
+        self.assertTrue(all(config["base_url"] == EXTERNAL["base_url"] for config in self.fake.configs[1:]))
 
     def test_local_run_hash_is_optional(self):
         created = self.post("/api/research-runs", self.run_body())
@@ -427,6 +480,17 @@ class ResearchAgentTests(unittest.TestCase):
     def test_save_creates_ideas_and_gaps(self):
         run_id = self.start_run()
         self.advance(run_id)
+        with storage.transaction() as con:
+            row = con.execute("SELECT state_json FROM research_runs WHERE id=?", (run_id,)).fetchone()
+            state = json.loads(row["state_json"])
+            candidates = {c["key"]: c for c in state["candidates"]}
+            library_key = next(e["key"] for e in state["evidence"]
+                               if candidates[e["source_key"]]["source"] == "library")
+            external_keys = [e["key"] for e in state["evidence"]
+                             if candidates[e["source_key"]]["source"] == "openalex"]
+            self.assertGreaterEqual(len(external_keys), 2)
+            state["problems"][0]["evidence"] = [library_key, external_keys[0]]
+            con.execute("UPDATE research_runs SET state_json=? WHERE id=?", (json.dumps(state), run_id))
         empty = self.post(f"/api/research-runs/{run_id}/save", {"project_id": self.project_id})
         self.assertEqual(empty.status_code, 422)
         saved = self.post(f"/api/research-runs/{run_id}/save",
@@ -443,6 +507,40 @@ class ResearchAgentTests(unittest.TestCase):
         evidence = json.loads(gaps[0]["evidence_json"])
         self.assertEqual(evidence[0]["quote"], ABSTRACT.split(". ")[0] + ".")
         self.assertIn(evidence[0]["quote"], ABSTRACT)
+        self.assertEqual([item["source"] for item in evidence], ["library", "openalex"])
+        self.assertEqual([item["origin"] for item in evidence], ["library_abstract", "openalex_abstract"])
+        self.assertEqual(json.loads(gaps[0]["paper_ids_json"]), [self.seed_id])
+        self.assertEqual(evidence[0]["paper_id"], self.seed_id)
+        self.assertNotIn("paper_id", evidence[1])
+        self.assertTrue(evidence[1]["url"].startswith("https://openalex.org/"))
+
+        duplicate = self.post(f"/api/research-runs/{run_id}/save",
+                              {"project_id": self.project_id, "problems": [0]})
+        self.assertEqual(duplicate.status_code, 201, duplicate.text)
+        self.assertEqual(duplicate.json()["gaps"], [])
+
+        # A same-title candidate supported by a different external work remains distinct.
+        with storage.transaction() as con:
+            row = con.execute("SELECT state_json FROM research_runs WHERE id=?", (run_id,)).fetchone()
+            state = json.loads(row["state_json"])
+            candidates = {c["key"]: c for c in state["candidates"]}
+            library_key = next(e["key"] for e in state["evidence"]
+                               if candidates[e["source_key"]]["source"] == "library")
+            external_keys = [e["key"] for e in state["evidence"]
+                             if candidates[e["source_key"]]["source"] == "openalex"]
+            state["problems"][0]["evidence"] = [library_key, external_keys[1]]
+            con.execute("UPDATE research_runs SET state_json=? WHERE id=?", (json.dumps(state), run_id))
+        distinct = self.post(f"/api/research-runs/{run_id}/save",
+                             {"project_id": self.project_id, "problems": [0]})
+        self.assertEqual(distinct.status_code, 201, distinct.text)
+        self.assertEqual(len(distinct.json()["gaps"]), 1)
+        with storage.transaction() as con:
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM research_gaps WHERE project_id=?", (self.project_id,)).fetchone()[0], 2)
+        other_project = self.client.post("/api/projects", json={"name": "Another research project"}, headers=self.h).json()
+        independent = self.post(f"/api/research-runs/{run_id}/save",
+                                {"project_id": other_project["id"], "problems": [0]})
+        self.assertEqual(independent.status_code, 201, independent.text)
+        self.assertEqual(len(independent.json()["gaps"]), 1)
 
     def test_list_and_get_runs(self):
         run_id = self.start_run()

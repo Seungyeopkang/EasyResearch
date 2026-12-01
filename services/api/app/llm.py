@@ -157,6 +157,45 @@ def is_external(config: dict) -> bool:
     return config["provider"] != "none" and not is_local_url(config["base_url"])
 
 
+def destination_fingerprint(config: dict) -> str:
+    """Bind approval to the actual configured route; only the digest is persisted."""
+    destination = {"provider": config.get("provider"),
+                   "endpoint": config.get("base_url") or "",
+                   "model": config.get("model")}
+    raw = json.dumps(destination, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _safe_destination_label(url: str) -> str:
+    """Show scheme, host, port, and path while hiding URL credentials and query values."""
+    parsed = urlparse(url or "")
+    host = parsed.hostname or ""
+    if ":" in host and not host.startswith("["):
+        host = "[" + host + "]"
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    authority = host + ((":" + str(port)) if port is not None else "")
+    segments = (parsed.path or "").split("/")
+    safe_segments = []
+    hide_next = False
+    for segment in segments:
+        lower = segment.lower()
+        looks_like_key = bool(re.search(r"(?i)sk-[A-Za-z0-9_-]{8,}|(?:api[-_]?key|token|secret)[=:_-]", segment))
+        looks_opaque = len(segment) >= 24 and re.search(r"[A-Za-z]", segment) and re.search(r"\d", segment)
+        if hide_next or looks_like_key or looks_opaque:
+            safe_segments.append("[숨김]")
+        else:
+            safe_segments.append(segment)
+        hide_next = lower in {"key", "api-key", "api_key", "token", "secret"}
+    path = "/".join(safe_segments)
+    label = "%s://%s%s" % (parsed.scheme, authority, path.rstrip("/"))
+    if parsed.query:
+        label += "? [값 숨김]"
+    return label
+
+
 # ---- preview and call ----------------------------------------------------
 
 def preview(messages: list, *, purpose: str, json_output: bool = False, config: Optional[dict] = None) -> dict:
@@ -171,6 +210,8 @@ def preview(messages: list, *, purpose: str, json_output: bool = False, config: 
                                        separators=(",", ":")).encode("utf-8")).hexdigest()
     return {"purpose": purpose, "provider": config["provider"], "model": config["model"],
             "host": urlparse(config["base_url"]).hostname, "external": is_external(config),
+            "destination_hash": destination_fingerprint(config),
+            "destination": _safe_destination_label(config["base_url"]),
             "messages": messages, "chars": sum(len(m["content"]) for m in messages),
             "preview_hash": digest}
 
@@ -198,7 +239,7 @@ def _check_stop(should_stop: Optional[Callable[[], Any]]) -> None:
 
 def complete(messages: list, *, purpose: str, preview_hash: Optional[str] = None, json_output: bool = False,
              max_tokens: int = 2000, schema: Optional[dict] = None,
-             should_stop: Optional[Callable[[], Any]] = None) -> dict:
+             should_stop: Optional[Callable[[], Any]] = None, config: Optional[dict] = None) -> dict:
     """Send messages after checking the preview hash.
 
     Returns {text, model, provider, preview_hash, stats}.
@@ -209,7 +250,7 @@ def complete(messages: list, *, purpose: str, preview_hash: Optional[str] = None
     stop; it is checked before sending and, for Ollama, between streamed lines.
     ``stats`` holds Ollama timing/token counts for this call, or None.
     """
-    config = get_config()
+    config = config or get_config()
     shown = preview(messages, purpose=purpose, json_output=json_output, config=config)
     if shown["external"] and preview_hash != shown["preview_hash"]:
         raise LLMError("preview_mismatch", "보낼 내용이 미리보기와 다릅니다. 다시 확인해 주세요.", 409)

@@ -4,6 +4,7 @@ const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const state = {view:'library', projects:[], projectId:'', papers:[], paper:null, page:1, results:[], analysis:null, ideas:[], experiments:[], drafts:{}, zooms:{}, libraryPapers:[], categories:[], libFilter:{category:''}, viewer:null, readerGeneration:0, selectionText:'', progressTimer:null, pageText:null, translationRun:null};
+let lastRoutedHash = location.hash;
 const names = {library:'내 서재',search:'논문 찾기',categories:'분야',overview:'프로젝트 개요',analysis:'분석과 비교',ideas:'아이디어',experiments:'실험','claude-research':'Claude 연구·승인',...research.VIEW_NAMES};
 // Context object for research.js: it uses these helpers and never imports app.js.
 function researchContext(){return {api,post,esc,$,$$,notify,error,modal,heading,empty,state,names,paperTitle,openPaper:(id,page)=>openPaper(id,page),gotoPage:n=>gotoPage(n),currentPaperId:()=>state.paper?.id??null,refreshLibrary,refreshCategories,refreshProjects,navigate:view=>{if(state.paper)import('/assets/pdf-viewer.js').then(v=>v.closePdfViewer()).catch(()=>{});state.view=view;state.paper=null;return render()}}}
@@ -37,7 +38,16 @@ function paperTitle(p){ return p.title || p.filename || '제목 없음'; }
 function paperAuthors(p){ return Array.isArray(p.authors) ? (p.authors.join(', ') || '저자 미입력') : (p.authors || p.author || '저자 미입력'); }
 const statusLabel = s => ({to_read:'읽을 예정',reading:'읽는 중',read:'읽음',on_hold:'보류'}[s] || '보관 중');
 function paperRow(p){return `<div class="paper-row"><div><button class="paper-title" data-paper="${esc(p.id)}">${esc(paperTitle(p))}</button><span class="paper-meta">${esc(paperAuthors(p))}${p.year?` · ${esc(p.year)}`:''}</span></div><div><span class="pill">${esc(statusLabel(p.reading_status))}</span></div><span class="section-caption">${p.doi ? `DOI ${esc(p.doi)}` : '내 보관함'}</span></div>`;}
-function setActiveNav(view){$$('.nav').forEach(b=>b.classList.toggle('active',b.dataset.view===view));const crumb=$('#crumb');if(crumb)crumb.textContent=names[view]||''}
+function setActiveNav(view){$$('.nav').forEach(b=>{const active=b.dataset.view===view;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const crumb=$('#crumb');if(crumb)crumb.textContent=names[view]||''}
+function closeMobileNavigation({restoreFocus=false}={}){
+  if(!window.matchMedia('(max-width: 760px)').matches)return false;
+  const sidebar=$('.sidebar'),toggle=$('#menu-toggle');
+  if(!sidebar.classList.contains('nav-open'))return false;
+  sidebar.classList.remove('nav-open');
+  toggle.setAttribute('aria-expanded','false');
+  if(restoreFocus)toggle.focus({preventScroll:true});
+  return true;
+}
 function readProgress(p){if(!p||!p.page_count||(!p.last_opened_at&&!p.last_page))return 0;return Math.min(100,Math.round(((Number(p.last_page)||0)+1)/p.page_count*100))}
 function matchedText(c){if(Array.isArray(c.matched)&&c.matched.length)return `일치 키워드: ${c.matched.join(', ')}`;return c.source==='openalex'?'OpenAlex 주제 기준':'규칙 분류'}
 function paperCardHtml(p){
@@ -165,7 +175,7 @@ async function renderReader(preferredOcrJobId=null){
   setPaperHash(p.id,n);
   const zoom=state.zooms[p.id]||1;
   const hasPdf=!!p.file_id;
-  const viewerHtml=hasPdf?`<div id="pdf-viewer" class="pdf-viewer" role="region" aria-label="PDF 원본 ${n}쪽 근처">PDF를 불러오는 중입니다.</div>`:`<div id="pdf-viewer" class="pdf-viewer"><div class="pdf-empty"><div>${empty('연결된 PDF가 없습니다','PDF를 연결하면 원문을 읽고 페이지에 기록할 수 있습니다. 논문 정보, 읽기 상태와 분야는 지금도 관리할 수 있습니다.','▤')}<div class="actions" style="justify-content:center"><button class="primary" id="attach-pdf">PDF 연결</button></div></div></div></div>`;
+  const viewerHtml=hasPdf?`<div id="pdf-viewer" class="pdf-viewer" role="region" aria-label="원본 PDF">PDF를 불러오는 중입니다.</div>`:`<div id="pdf-viewer" class="pdf-viewer"><div class="pdf-empty"><div>${empty('연결된 PDF가 없습니다','PDF를 연결하면 원문을 읽고 페이지에 기록할 수 있습니다. 논문 정보, 읽기 상태와 분야는 지금도 관리할 수 있습니다.','▤')}<div class="actions" style="justify-content:center"><button class="primary" id="attach-pdf">PDF 연결</button></div></div></div></div>`;
   $('#content').innerHTML=heading(esc(paperTitle(p)),`${esc(paperAuthors(p))}${p.year?` · ${esc(p.year)}`:''}`,`<button class="secondary" id="back-library">← 서재로</button>`)+
   `<div class="reader"><section class="pdf-pane"><div class="pdf-toolbar">`+
   `<button class="secondary icon-btn" id="prev-page" aria-label="이전 페이지" ${!hasPdf||n<=1?'disabled':''}>‹</button>`+
@@ -200,6 +210,12 @@ async function renderReader(preferredOcrJobId=null){
   `<div class="info-block"><h3>관리</h3><div class="actions start"><button class="secondary" id="duplicates">중복 후보 확인</button>${hasPdf?'<button class="secondary" id="pdf-versions">다른 PDF 버전</button>':''}<button class="danger" id="trash-paper">논문 휴지통으로 이동</button></div></div>`+
   `</section></aside></div>`;
 $('#verify-original').parentElement.insertAdjacentHTML('beforebegin','<div class=\"form-group\"><label class=\"label\" for=\"capture-method\">발췌 출처</label><select id=\"capture-method\"><option value=\"manual\">직접 입력 또는 붙여넣기</option><option value=\"pdf_selection\">PDF 화면에서 선택</option><option value=\"ocr\">OCR 결과에서 가져옴</option></select><p class=\"help\">OCR 출처는 해당 페이지의 저장된 OCR 결과와 대조합니다.</p></div>');$('#evidence-form').insertAdjacentHTML('afterbegin','<div id="evidence-draft-recovery" hidden><label for="evidence-draft-list">이전 창의 임시 기록</label> <select id="evidence-draft-list"></select> <button class="secondary" type="button" id="evidence-draft-recover">불러오기</button> <button class="secondary" type="button" id="evidence-draft-delete">선택한 임시 기록 삭제</button><p class="help">기록을 이 창에 복사하며 기존 임시 기록은 유지됩니다. 다른 창에서 사용하는 임시 기록은 삭제하지 마세요.</p></div>');restoreEvidenceDraft(p.id);$('#evidence-form').insertAdjacentHTML('afterbegin','<p class=\"help\" id=\"draft-info\">저장 전 기록은 이 브라우저에 임시 보관됩니다. 저장하면 임시본은 삭제되며 앱 백업에는 포함되지 않습니다.</p>');$('#evidence-form').addEventListener('input',e=>{if(e.target.id==='quote'||e.target.id==='evidence-page'){$('#verify-original').checked=false;e.currentTarget.dataset.prefix='';e.currentTarget.dataset.suffix='';e.currentTarget.dataset.ocrSourceJobId='';if(e.target.id==='quote')$('#capture-method').value='manual'}if(e.target.id==='capture-method'){e.currentTarget.dataset.prefix='';e.currentTarget.dataset.suffix='';e.currentTarget.dataset.ocrSourceJobId=e.target.value==='ocr'?e.currentTarget.dataset.ocrJobId||'':''}saveEvidenceDraft(p.id)});  $('#back-library').onclick=()=>{import('/assets/pdf-viewer.js').then(v=>v.closePdfViewer()).catch(()=>{});state.paper=null;state.viewer=null;render().catch(error)};
+  if(!hasPdf){
+    $('#evidence-form').querySelectorAll('input, textarea, select, button').forEach(control=>{control.disabled=true});
+    $('#evidence-form').insertAdjacentHTML('beforeend','<p class="help">PDF 연결 후 발췌와 페이지 메모를 저장할 수 있습니다. 임시 기록은 보존됩니다.</p>');
+    ['refresh-page','ocr-language','page-ocr','ocr-history'].forEach(id=>{const control=$(`#${id}`);if(control)control.disabled=true});
+    $('#page-text').textContent='PDF를 연결하면 페이지 추출 상태와 OCR 결과가 여기에 표시됩니다.';
+  }
   $('#edit-title').onclick=()=>editTitle(p);
   if($('#attach-pdf'))$('#attach-pdf').onclick=()=>uploadDialog(p.id);
   $('#prev-page').onclick=()=>gotoPage(state.page-1);
@@ -213,7 +229,7 @@ $('#verify-original').parentElement.insertAdjacentHTML('beforebegin','<div class
   $('#translate-page').onclick=()=>translateCurrentPage().catch(error);
   setupPaperActions(p).catch(error);research.renderPaperProfileSection($('#paper-profile'),p,researchContext()).catch(error);
 $('#evidence-form').onsubmit=async e=>{e.preventDefault();const quote=$('#quote').value.trim(),note=$('#note').value.trim(),evidencePage=Number($('#evidence-page').value);if(!Number.isInteger(evidencePage)||evidencePage<1||(p.page_count&&evidencePage>p.page_count)){notify('원본을 확인하고 유효한 파일 페이지 번호를 입력하세요.','error');return}if(!quote&&!note){notify('원문 발췌나 메모를 입력하세요.','error');return}const form=e.target;if($('#capture-method',form).value==='ocr'&&!canSaveOcrDraft(form,evidencePage,n)){notify('해당 페이지의 현재 OCR 결과를 확인하고 발췌 출처에서 OCR을 다시 선택하세요.','error');return}const projectId=state.projectId,draftSnapshot=state.drafts[draftKey(p.id,projectId)],btn=$('button[type=submit]',form);btn.disabled=true;const fields=$$('input,textarea,select,button',form);fields.forEach(x=>x.disabled=true);try{await post(`/api/papers/${encodeURIComponent(p.id)}/evidence`,{page_index:evidencePage-1,quote,note,prefix:form.dataset.prefix||'',suffix:form.dataset.suffix||'',ocr_job_id:$('#capture-method',form).value==='ocr'?form.dataset.ocrSourceJobId:null,capture_method:$('#capture-method',form).value,verified_with_original:$('#verify-original',form).checked});$('#quote',form).value='';$('#note',form).value='';$('#evidence-page',form).value='';$('#verify-original',form).checked=false;$('#capture-method',form).value='manual';form.dataset.prefix='';form.dataset.suffix='';form.dataset.ocrSourceJobId='';if(state.drafts[draftKey(p.id,projectId)]===draftSnapshot)clearEvidenceDraft(p.id,projectId);notify('근거가 저장되었습니다.');if(state.paper?.id===p.id&&state.projectId===projectId)await loadEvidence(p.id)}catch(err){error(err)}finally{btn.disabled=false;fields.forEach(x=>x.disabled=false)}};
-if(p.file_id)openReaderViewer(p,n,readerGeneration).catch(err=>{const target=$('#pdf-viewer');if(target&&isCurrentReader(p.id,readerGeneration))target.textContent='PDF 뷰어를 불러오지 못했습니다: '+err.message});$('#refresh-page').onclick=()=>renderReader();$('#ocr-language').value=state.ocrLanguage||'ko';$('#ocr-language').onchange=e=>{state.ocrLanguage=e.target.value};if(state.ocrPending?.[`${p.id}:${n-1}`]){$('#ocr-language').disabled=true;$('#page-ocr').disabled=true}$('#page-ocr').onclick=()=>runOcr(p.id,n-1,$('#ocr-language').value);$('#ocr-history').onclick=()=>loadOcrHistory(p.id,n-1);try{const data=await api(`/api/papers/${encodeURIComponent(p.id)}/pages/${n-1}`);if(preferredOcrJobId){const selected=await api(`/api/ocr-results/${encodeURIComponent(preferredOcrJobId)}`);if(selected.paper_id!==p.id||selected.page_index!==n-1)throw Error('OCR 결과의 페이지가 다릅니다.');data.ocr=selected}if(state.readerGeneration!==readerGeneration||state.paper?.id!==p.id||state.page!==n||!$('#page-text'))return;state.pageText={key:`${p.id}:${n-1}`,text:data.text||''};$('#evidence-form').dataset.ocrJobId=data.ocr?.job_id||'';$('#page-text').innerHTML=`<p>상태: ${esc(({pending:'처리 대기 또는 진행 중',extracted:'텍스트 추출 완료',no_text:'텍스트 없음 · 스캔 여부를 원문에서 확인',failed:'추출 실패',error:'추출 오류'}[data.status]) || data.status || '알 수 없음')}${data.label?` · 페이지 라벨 ${esc(data.label)}`:''}</p>${data.text?`<details><summary>추출된 텍스트 보기</summary><p class="text-output">${esc(data.text)}</p></details>`:(data.status==='pending'?'<p>추출 결과를 기다리고 있습니다. 새로고침으로 상태를 확인하세요.</p>':'<p>추출 텍스트가 없습니다. 원본을 확인하고 페이지 메모를 남길 수 있습니다.</p>')}${data.ocr?`<p>OCR · ${esc(data.ocr.language)} · 원문 확인 필요</p><details><summary>OCR 결과 보기</summary><p class="text-output">${esc(data.ocr.text||'')}</p></details>`:''}`;if(data.extraction_details){const d=data.extraction_details;$('#page-text').insertAdjacentHTML('beforeend','<p class=\"help\">파서: '+esc(d.parser_version||'미상')+' · 이미지: '+esc(d.image_count??'미상')+'개</p>'+(d.warnings?.length?'<p class=\"help\">추출 확인 필요: '+esc(d.warnings.map(extractionWarning).join(' '))+' · 원본 페이지에서 확인하세요.</p>':''))}}catch(err){if(state.readerGeneration===readerGeneration&&state.paper?.id===p.id&&state.page===n&&$('#page-text'))$('#page-text').textContent=`페이지 상태를 불러오지 못했습니다: ${err.message}`};try{const jobs=await api('/api/jobs');const job=jobs.find(x=>x.target_id===p.id&&x.kind==='pdf_extract');if(job&&state.readerGeneration===readerGeneration&&state.paper?.id===p.id&&state.page===n&&$('#page-text'))$('#page-text').insertAdjacentHTML('beforeend',`<p>추출 작업: ${esc(job.status)}${job.error?` · ${esc(job.error)}`:''}</p>`)}catch{} await loadEvidence(p.id);
+if(p.file_id)openReaderViewer(p,n,readerGeneration).catch(err=>{const target=$('#pdf-viewer');if(target&&isCurrentReader(p.id,readerGeneration))target.textContent='PDF 뷰어를 불러오지 못했습니다: '+err.message});$('#refresh-page').onclick=()=>renderReader();$('#ocr-language').value=state.ocrLanguage||'ko';$('#ocr-language').onchange=e=>{state.ocrLanguage=e.target.value};if(state.ocrPending?.[`${p.id}:${n-1}`]){$('#ocr-language').disabled=true;$('#page-ocr').disabled=true}$('#page-ocr').onclick=()=>runOcr(p.id,n-1,$('#ocr-language').value);$('#ocr-history').onclick=()=>loadOcrHistory(p.id,n-1);if(hasPdf)try{const data=await api(`/api/papers/${encodeURIComponent(p.id)}/pages/${n-1}`);if(preferredOcrJobId){const selected=await api(`/api/ocr-results/${encodeURIComponent(preferredOcrJobId)}`);if(selected.paper_id!==p.id||selected.page_index!==n-1)throw Error('OCR 결과의 페이지가 다릅니다.');data.ocr=selected}if(state.readerGeneration!==readerGeneration||state.paper?.id!==p.id||state.page!==n||!$('#page-text'))return;state.pageText={key:`${p.id}:${n-1}`,text:data.text||''};$('#evidence-form').dataset.ocrJobId=data.ocr?.job_id||'';$('#page-text').innerHTML=`<p>상태: ${esc(({pending:'처리 대기 또는 진행 중',extracted:'텍스트 추출 완료',no_text:'텍스트 없음 · 스캔 여부를 원문에서 확인',failed:'추출 실패',error:'추출 오류'}[data.status]) || data.status || '알 수 없음')}${data.label?` · 페이지 라벨 ${esc(data.label)}`:''}</p>${data.text?`<details><summary>추출된 텍스트 보기</summary><p class="text-output">${esc(data.text)}</p></details>`:(data.status==='pending'?'<p>추출 결과를 기다리고 있습니다. 새로고침으로 상태를 확인하세요.</p>':'<p>추출 텍스트가 없습니다. 원본을 확인하고 페이지 메모를 남길 수 있습니다.</p>')}${data.ocr?`<p>OCR · ${esc(data.ocr.language)} · 원문 확인 필요</p><details><summary>OCR 결과 보기</summary><p class="text-output">${esc(data.ocr.text||'')}</p></details>`:''}`;if(data.extraction_details){const d=data.extraction_details;$('#page-text').insertAdjacentHTML('beforeend','<p class=\"help\">파서: '+esc(d.parser_version||'미상')+' · 이미지: '+esc(d.image_count??'미상')+'개</p>'+(d.warnings?.length?'<p class=\"help\">추출 확인 필요: '+esc(d.warnings.map(extractionWarning).join(' '))+' · 원본 페이지에서 확인하세요.</p>':''))}}catch(err){if(state.readerGeneration===readerGeneration&&state.paper?.id===p.id&&state.page===n&&$('#page-text'))$('#page-text').textContent=`페이지 상태를 불러오지 못했습니다: ${err.message}`};if(hasPdf)try{const jobs=await api('/api/jobs');const job=jobs.find(x=>x.target_id===p.id&&x.kind==='pdf_extract');if(job&&state.readerGeneration===readerGeneration&&state.paper?.id===p.id&&state.page===n&&$('#page-text'))$('#page-text').insertAdjacentHTML('beforeend',`<p>추출 작업: ${esc(job.status)}${job.error?` · ${esc(job.error)}`:''}</p>`)}catch{} await loadEvidence(p.id);
 }
 function setPaperHash(paperId,page){try{history.replaceState(null,'',`${location.pathname}${location.search}#/paper/${encodeURIComponent(paperId)}?page=${Number(page)}`)}catch{}}
 
@@ -593,7 +609,29 @@ async function ideaDialog(idea=null){
 }
 async function loadIdeaEvidence(form,selected=[]){const groups=await Promise.all(state.papers.map(async p=>({paper:p,items:await api(`/api/papers/${encodeURIComponent(p.id)}/evidence`)})));const entries=groups.flatMap(g=>g.items.map(x=>({paper:g.paper,evidence:x})));const el=$('#idea-evidence',form);if(!el)return;const selectedSet=new Set(selected),available=new Set(entries.map(({evidence})=>evidence.id));if(selected.some(id=>!available.has(id)))throw new Error('기존 연결을 찾을 수 없습니다. 보관함과 근거를 확인하세요.');el.innerHTML=entries.length?entries.map(({paper,evidence:e})=>`<label class="check-item"><input type="checkbox" name="idea-evidence" value="${esc(e.id)}" ${selectedSet.has(e.id)?'checked':''}><span><strong>${esc(paperTitle(paper))} · ${Number(e.page_index)+1}쪽</strong><br>${esc((e.quote||e.note||'페이지 기록').slice(0,160))}</span></label>`).join(''):'<span class="help">저장된 근거가 없습니다. 선택 없이 기록할 수 있습니다.</span>'}
 function deleteIdeaDialog(idea){modal(`<div class="modal-head"><h2>아이디어 삭제</h2><button class="close" aria-label="닫기">×</button></div><p>「${esc(idea.title)}」을 삭제할까요? 연결된 근거와 논문은 보관됩니다.</p><div class="actions"><button class="secondary" id="idea-delete-cancel">취소</button><button class="primary" id="idea-delete-confirm">아이디어 삭제</button></div>`);$('#idea-delete-cancel').onclick=()=>$('#modal').close();$('#idea-delete-confirm').onclick=async e=>{e.target.disabled=true;try{await api(`/api/ideas/${encodeURIComponent(idea.id)}`,{method:'DELETE'});$('#modal').close();await showIdeas();notify('아이디어를 삭제했습니다.')}catch(err){error(err)}finally{e.target.disabled=false}}}
-function experimentCard(x){const r=x.result||{};return `<article class="result"><span class="pill">${esc(x.status||'상태 미확인')}</span><h3>${esc(x.title||'실험')}</h3><p>${esc(({fixed_baseline:'고정 평균 예측 기준선',isolated_code:'격리 코드 실행',codex_proposal:'Codex 제안'}[x.config?.kind])||'실험')} · 시드 ${esc(x.config?.seed ?? '해당 없음')}</p>${r.error?`<p class="notice error">${esc(r.error)}</p>`:''}${r.proposal?`<pre class="text-output">${esc(r.proposal)}</pre>`:''}${r.stdout?`<pre class="text-output">${esc(r.stdout)}</pre>`:''}<details><summary class="help">재현 정보 보기</summary><p>데이터 SHA-256: ${esc(r.data_sha256||'확인 불가')}<br>코드 SHA-256: ${esc(r.code_sha256||'확인 불가')}</p>${r.stderr?`<pre class="text-output">${esc(r.stderr)}</pre>`:''}</details></article>`}
+function experimentCard(experiment){
+  const result=experiment.result||{};
+  const kind=experiment.config?.kind;
+  const kindLabel={fixed_baseline:'고정 평균 예측 기준선',isolated_code:'격리 코드 실행',codex_proposal:'Codex 제안'}[kind]||'실험';
+  const status={completed:'완료',failed:'실패',blocked:'차단됨',cancelled:'중단됨'}[experiment.status]||experiment.status||'상태 미확인';
+  let baseline=null;
+  if(kind==='fixed_baseline'&&experiment.status==='completed'&&result.stdout){
+    try{
+      const output=JSON.parse(result.stdout);
+      if(Number.isFinite(output?.test_rmse)&&Number.isInteger(output.train_count)&&Number.isInteger(output.test_count))baseline=output;
+    }catch{/* Older records can still show the original output. */}
+  }
+  const output=result.stdout?`<pre class="text-output">${esc(result.stdout)}</pre>`:'';
+  return `<article class="result"><span class="pill">${esc(status)}</span><h3>${esc(experiment.title||'실험')}</h3>
+    <p>${esc(kindLabel)} · 시드 ${esc(experiment.config?.seed ?? '해당 없음')}</p>
+    ${result.error?`<p class="notice error">${esc(result.error)}</p>`:''}
+    ${result.proposal?`<pre class="text-output">${esc(result.proposal)}</pre>`:''}
+    ${baseline?`<p><strong>평가 RMSE ${esc(baseline.test_rmse)}</strong> · 학습 ${esc(baseline.train_count)}개 · 평가 ${esc(baseline.test_count)}개</p>`:output}
+    <details><summary class="help">${baseline?'재현 정보와 원시 출력 보기':'재현 정보 보기'}</summary>
+      <p>데이터 SHA-256: ${esc(result.data_sha256||'확인 불가')}<br>코드 SHA-256: ${esc(result.code_sha256||'확인 불가')}</p>
+      ${baseline?output:''}${result.stderr?`<pre class="text-output">${esc(result.stderr)}</pre>`:''}
+    </details></article>`;
+}
 async function showExperiments(){if(needProject())return;$('#content').innerHTML=heading('실험','작은 실험의 요청과 실행 결과를 확인합니다.',`<div class="toolbar"><button class="secondary" id="codex-proposal">Codex 제안 요청</button><button class="secondary" id="isolated-experiment">격리 코드 실행</button><button class="primary" id="new-experiment">＋ 기준선 실행</button></div>`)+`<div class="notice warning">숫자 기준선이나 직접 검토한 코드를 실행할 수 있습니다. 제안은 자동 실행되지 않으며 결과는 별도 검증이 필요합니다.</div><div class="card" id="experiments-list" style="margin-top:18px">${empty('불러오는 중입니다','실험 기록을 확인하고 있습니다.','⌁')}</div>`;$('#new-experiment').onclick=experimentDialog;$('#codex-proposal').onclick=codexDialog;$('#isolated-experiment').onclick=isolatedDialog;try{state.experiments=await api(`/api/experiments?project_id=${encodeURIComponent(state.projectId)}`);if(!Array.isArray(state.experiments))throw new Error('실험 응답 형식을 확인할 수 없습니다.');$('#experiments-list').innerHTML=state.experiments.length?state.experiments.map(experimentCard).join(''):empty('실험 기록이 없습니다','실험을 시작하면 진행 상태와 결과가 이곳에 표시됩니다.','⌁')}catch(err){$('#experiments-list').innerHTML=empty('실험 기록을 불러오지 못했습니다',esc(err.message),'!')}}
 function codexDialog(){modal(`<div class="modal-head"><h2>Codex 실험 제안</h2><button class="close" aria-label="닫기">×</button></div><p class="notice warning">입력한 요청만 Codex로 전송합니다. 제안은 자동으로 실행되지 않습니다.</p><form id="codex-form"><div class="form-group"><label class="label" for="codex-prompt">실험에 관해 요청할 내용</label><textarea id="codex-prompt" required></textarea></div><div id="codex-result" class="text-output" aria-live="polite"></div><div class="actions"><button class="primary">Codex에 제안 요청</button></div></form>`);$('#codex-form').onsubmit=async e=>{e.preventDefault();const btn=$('button',e.target);btn.disabled=true;$('#codex-result').textContent='요청 중입니다...';try{const r=await post('/api/experiments/codex-proposal',{project_id:state.projectId,prompt:$('#codex-prompt').value.trim(),user_requested:true});$('#codex-result').textContent=`상태: ${r.status||'확인 필요'}\n${r.proposal||r.error||''}`}catch(err){$('#codex-result').textContent=`요청하지 못했습니다: ${err.message}`}finally{btn.disabled=false}}}
 function isolatedDialog(){modal(`<div class="modal-head"><h2>격리 코드 실행</h2><button class="close" aria-label="닫기">×</button></div><p class="notice warning">직접 확인한 코드만 실행하세요. 로컬 Docker 이미지 ID를 사용하며, 네트워크와 호스트 파일 연결을 차단합니다. 이미지를 자동 다운로드하지 않습니다.</p><form id="isolated-form"><div class="form-group"><label class="label" for="isolated-title">실험 이름</label><input id="isolated-title" required value="격리 코드 실험"></div><div class="form-group"><label class="label" for="isolated-values">숫자 데이터 2~10,000개</label><textarea id="isolated-values" required placeholder="예: 1, 2, 3, 4"></textarea></div><div class="form-group"><label class="label" for="isolated-seed">시드</label><input id="isolated-seed" type="number" min="0" max="4294967295" value="42" required></div><div class="form-group"><label class="label" for="isolated-image">로컬 Docker 이미지 ID</label><input id="isolated-image" required placeholder="sha256:..." pattern="sha256:[0-9a-f]{64}"></div><div class="form-group"><label class="label" for="isolated-code">검토한 Python 코드</label><textarea id="isolated-code" required rows="8"></textarea></div><div class="actions"><button class="primary">코드 실행 요청</button></div></form>`);$('#isolated-form').onsubmit=async e=>{e.preventDefault();const values=$('#isolated-values').value.trim().split(/[\s,]+/).map(Number);if(values.length<2||values.length>10000||values.some(x=>!Number.isFinite(x))){notify('유효한 숫자를 2~10,000개 입력하세요.','error');return}const btn=$('button',e.target);btn.disabled=true;try{const r=await post('/api/experiments/isolated',{project_id:state.projectId,title:$('#isolated-title').value.trim(),values,seed:Number($('#isolated-seed').value),code:$('#isolated-code').value,image_digest:$('#isolated-image').value.trim()});$('#modal').close();await showExperiments();notify(`실행 상태: ${r.status}${r.result?.error?' · '+r.result.error:''}`,r.status==='completed'?'notice':'warning')}catch(err){error(err)}finally{btn.disabled=false}}}
@@ -641,7 +679,7 @@ async function render(){
     else if(state.view==='research-chat')await research.showChat(researchContext());
     else if(state.view==='gaps')await research.showGaps(researchContext());
     else if(state.view==='research-loop')await research.showResearchLoop(researchContext());
-    else if(state.view==='claude-research')await showClaudeResearch(researchContext(), state.approvalId, state.cycleId);
+    else if(state.view==='claude-research')await showClaudeResearch(researchContext(), state.approvalId, state.cycleId, selectClaudeCycle);
     else if(state.view==='graph')await research.showGraph(researchContext());
     else if(state.view==='ai-settings')await research.showAISettings(researchContext());
     else await showExperiments();
@@ -649,7 +687,7 @@ async function render(){
 }
 
 $('#project-select').onchange=async e=>{if(state.paper)import('/assets/pdf-viewer.js').then(v=>v.closePdfViewer());state.projectId=e.target.value;localStorage.setItem('easyresearch-project',state.projectId);state.paper=null;syncProjects();await render()};
-$$('.nav').forEach(b=>b.onclick=()=>{if(state.paper)import('/assets/pdf-viewer.js').then(v=>v.closePdfViewer());if(location.hash.startsWith('#/claude-research'))history.replaceState(null,'',location.pathname+location.search);state.approvalId=null;state.cycleId=null;state.view=b.dataset.view;state.paper=null;render()});
+$$('.nav').forEach(b=>b.onclick=async()=>{if(state.paper)import('/assets/pdf-viewer.js').then(v=>v.closePdfViewer());if(location.hash.startsWith('#/claude-research'))history.replaceState(null,'',location.pathname+location.search);state.approvalId=null;state.cycleId=null;state.view=b.dataset.view;state.paper=null;const mobile=closeMobileNavigation();await render();if(mobile)$('#main').focus({preventScroll:true})});
 $('#new-project').onclick=()=>{modal(`<div class="modal-head"><h2>프로젝트 만들기</h2><button class="close" aria-label="닫기">×</button></div><form id="project-form"><div class="form-group"><label class="label" for="project-name">이름</label><input id="project-name" required maxlength="200"></div><div class="form-group"><label class="label" for="project-description">설명 <span class="muted">선택</span></label><textarea id="project-description"></textarea></div><div class="actions"><button class="primary">만들기</button></div></form>`);$('#project-form').onsubmit=async e=>{e.preventDefault();const btn=$('button',e.target);btn.disabled=true;try{const p=await post('/api/projects',{name:$('#project-name').value.trim(),description:$('#project-description').value.trim()});state.projectId=p.id;localStorage.setItem('easyresearch-project',state.projectId);await refreshProjects();$('#modal').close();state.view='library';await render();notify('프로젝트를 만들었습니다.')}catch(err){error(err)}finally{btn.disabled=false}}};
 $('#edit-project').onclick=()=>{const project=state.projects.find(p=>p.id===state.projectId);if(!project)return;modal(`<div class="modal-head"><h2>프로젝트 수정</h2><button class="close" aria-label="닫기">×</button></div><form id="project-edit-form"><div class="form-group"><label class="label" for="project-edit-name">이름</label><input id="project-edit-name" required maxlength="200" value="${esc(project.name)}"></div><div class="form-group"><label class="label" for="project-edit-description">설명</label><textarea id="project-edit-description">${esc(project.description||'')}</textarea></div><div class="actions"><button class="primary" type="submit">저장</button></div></form>`);$('#project-edit-form').onsubmit=async e=>{e.preventDefault();const btn=$('button[type=submit]',e.target);btn.disabled=true;try{await api(`/api/projects/${encodeURIComponent(project.id)}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('#project-edit-name').value.trim(),description:$('#project-edit-description').value.trim()})});await refreshProjects();$('#modal').close();await render();notify('프로젝트를 수정했습니다.')}catch(err){error(err)}finally{btn.disabled=false}}};
 $('#delete-project').onclick=async()=>{const project=state.projects.find(p=>p.id===state.projectId);if(!project||!confirm(`“${project.name}” 프로젝트를 휴지통으로 이동할까요? 프로젝트 연결과 메모는 복구할 수 있고, 논문과 PDF는 보존됩니다.`))return;try{await api(`/api/projects/${encodeURIComponent(project.id)}`,{method:'DELETE'});state.projectId='';state.paper=null;localStorage.removeItem('easyresearch-project');await refreshProjects();await render();notify('프로젝트를 휴지통으로 이동했습니다.')}catch(err){error(err)}};
@@ -739,6 +777,10 @@ async function openDeepLink(hash){
     state.paper=null;state.view='claude-research';state.approvalId=approval?.[1]||null;state.cycleId=cycle?.[1]||null;
     return render();
   }
+  if(!hash && state.view==='claude-research' && (state.approvalId || state.cycleId)){
+    state.approvalId=null;state.cycleId=null;
+    return render();
+  }
   const link=parsePaperHash(hash);if(!link)return;
   if(link.error){notify(link.error,'error');return}
   // The project parameter is optional and kept for older links; the paper opens either way.
@@ -750,12 +792,20 @@ async function openDeepLink(hash){
   await openPaper(link.paperId,link.page);
 }
 
+function selectClaudeCycle(cycleId){
+  state.approvalId=null;state.cycleId=cycleId;
+  const hash=`#/claude-research/cycle/${encodeURIComponent(cycleId)}`;
+  if(location.hash!==hash)history.pushState(null,'',`${location.pathname}${location.search}${hash}`);
+  lastRoutedHash=hash;
+}
+
 function shortcutDialog(){modal(`<div class="modal-head"><h2>키보드 단축키</h2><button class="close" aria-label="닫기">×</button></div><ul class="help"><li><kbd>←</kbd> · <kbd>→</kbd> 논문 화면에서 이전·다음 페이지로 이동</li><li><kbd>?</kbd> 이 단축키 목록 열기</li></ul><p class="help">입력 칸에 커서가 있거나 다른 창이 열려 있을 때는 단축키가 동작하지 않습니다.</p>`)}
 function readerKeyHandler(e){
   if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey)return;
   const t=e.target,tag=t?.tagName||'';
   if(t?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(tag))return;
   if(document.querySelector('dialog[open]'))return;
+  if(e.key==='Escape'&&closeMobileNavigation({restoreFocus:true})){e.preventDefault();return}
   if(e.key==='?'){e.preventDefault();shortcutDialog();return}
   if(!state.paper)return;
   const control=e.key==='ArrowLeft'?'#prev-page':e.key==='ArrowRight'?'#next-page':null;
@@ -764,7 +814,14 @@ function readerKeyHandler(e){
   e.preventDefault();button.click();
 }
 document.addEventListener('keydown',readerKeyHandler);
-window.addEventListener('hashchange',()=>{openDeepLink(location.hash).catch(error)});
+function syncDeepLinkFromHistory(){
+  const hash=location.hash;
+  if(hash===lastRoutedHash)return;
+  lastRoutedHash=hash;
+  openDeepLink(hash).catch(error);
+}
+window.addEventListener('hashchange',syncDeepLinkFromHistory);
+window.addEventListener('popstate',syncDeepLinkFromHistory);
 // Capture the deep link before the first render: rendering the library treats
 // it as "leaving the reader" and clears a #/paper hash.
 const initialHash=location.hash;

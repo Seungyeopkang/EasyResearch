@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import analysis_engine, experiment_runner, jobs, scholarly, storage, library_management, evidence_records, integrations, reading_library, categories, search_import, ai_routes, knowledge, research_agent, openalex_routes
-from . import research_approvals, research_cycles, research_experiments, research_improvements, research_literature, research_manuscript, research_workflow
+from . import research_approvals, research_automation, research_cycles, research_experiments, research_improvements, research_literature, research_manuscript, research_workflow
 from .pdf_processing import locate_quote
 
 app = FastAPI(title="EasyResearch", version="0.1.0", description="로컬 연구 자료와 페이지 근거를 관리하는 API")
@@ -38,6 +38,7 @@ app.include_router(openalex_routes.router)
 app.include_router(research_cycles.router)
 app.include_router(research_workflow.router)
 app.include_router(research_experiments.router)
+app.include_router(research_automation.router)
 app.include_router(research_improvements.router)
 app.include_router(research_literature.router)
 app.include_router(research_approvals.router)

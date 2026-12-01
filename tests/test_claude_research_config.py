@@ -42,6 +42,8 @@ STATE_WRITES = {
     MCP_PREFIX + "research_cycle_create",
     MCP_PREFIX + "research_cycle_append_event",
     MCP_PREFIX + "research_workflow_action",
+    MCP_PREFIX + "research_experiment_start",
+    MCP_PREFIX + "research_import_public_arxiv",
     MCP_PREFIX + "failure_ledger_append",
     MCP_PREFIX + "lessons_append",
     MCP_PREFIX + "research_improvement_propose",
@@ -75,9 +77,11 @@ EXPECTED_PROJECT_TOOLS = {
             "research_cycle_list", "research_cycle_get", "failure_ledger_read", "lessons_read",
             "gate_policy_get", "experiment_plan_get", "approval_status", "research_cycle_create",
             "research_cycle_append_event", "failure_ledger_append", "lessons_append", "experiment_plan_save",
-            "research_workflow_get", "research_workflow_action", "research_verification_preview",
+            "research_workflow_get", "research_experiment_plan_contract",
+            "research_workflow_action", "research_verification_preview",
             "research_approved_guidance", "research_improvement_propose",
             "research_experiment_runs_get",
+            "research_experiment_status", "research_experiment_start", "research_import_public_arxiv",
         )
     },
     "literature-scout": {MCP_PREFIX + "search_literature", MCP_PREFIX + "get_related"},
@@ -303,13 +307,16 @@ class ResearchRoleConfigurationTests(unittest.TestCase):
             "search_literature", "get_related", "verify_quote", "read_paper_pages",
             "research_cycle_list", "research_cycle_get", "failure_ledger_read", "lessons_read",
             "gate_policy_get", "experiment_plan_get", "research_workflow_get", "research_approved_guidance",
+            "research_experiment_plan_contract",
             "research_verification_preview",
             "research_experiment_runs_get",
+            "research_experiment_status",
         )})
         self.assertEqual(project_write, {prefix + name for name in (
             "approval_status", "research_cycle_create", "research_cycle_append_event",
             "failure_ledger_append", "lessons_append", "experiment_plan_save", "research_workflow_action",
             "research_improvement_propose",
+            "research_experiment_start", "research_import_public_arxiv",
         )})
 
 

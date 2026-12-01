@@ -29,6 +29,8 @@ CYCLE_WRITES = {
     "mcp__easyresearch__research_cycle_create",
     "mcp__easyresearch__research_cycle_append_event",
     "mcp__easyresearch__research_workflow_action",
+    "mcp__easyresearch__research_experiment_start",
+    "mcp__easyresearch__research_import_public_arxiv",
     "mcp__easyresearch__failure_ledger_append",
     "mcp__easyresearch__lessons_append",
     "mcp__easyresearch__experiment_plan_save",
@@ -36,12 +38,13 @@ CYCLE_WRITES = {
 }
 REDEEM_APPROVAL = "mcp__easyresearch__approval_status"
 PROTECTED = (
-    "data", ".claude", ".mcp.json", "AGENTS.md", "CLAUDE.md",
+    "data", ".claude", ".mcp.json", ".env.research-runtime.json", "AGENTS.md", "CLAUDE.md",
     "evals", "tests/evals", "docs/research/evals",
     "services/api/app/main.py", "services/api/app/storage.py", "scripts/open_restored.py",
     "services/api/app/research_approvals.py", "services/api/app/research_cycles.py",
     "services/api/app/research_literature.py", "services/api/app/research_workflow.py",
     "services/api/app/research_experiments.py", "services/api/app/experiment_runner.py",
+    "services/api/app/research_automation.py",
     "services/api/app/research_improvements.py", "services/api/app/research_improvement_eval.py",
     "services/api/app/research_manuscript.py", "scripts/start_claude_research.py",
     "services/mcp/easyresearch_mcp.py",

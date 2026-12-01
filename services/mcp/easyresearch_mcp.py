@@ -43,6 +43,89 @@ PROJECT_HTTP_HINTS = {
 }
 _SAFE_PROJECT_ERRORS = {PROJECT_SCOPE_HINT, PROJECT_CONNECTION_HINT, *PROJECT_HTTP_HINTS.values()}
 _PROCESS_OWNER = secrets.token_hex(32)
+_PLAN_FIELDS = frozenset(("hypothesis", "baseline", "metrics", "data", "expected_results",
+                          "failure_criteria", "execution"))
+_EXECUTION_FIELDS = frozenset(("kind", "values", "seeds", "max_test_rmse", "code", "data",
+                               "metric_name", "metric_direction", "metric_threshold",
+                               "image_digest", "timeout_seconds"))
+_EXECUTION_KINDS = frozenset(("cpu_train_mean_v1", "cpu_docker_predictions_v1", "cpu_docker_metric_v1"))
+_PLAN_ISSUE_MESSAGES = {
+    "missing": "This field is required.",
+    "extra_forbidden": "This field is not allowed by the experiment plan contract.",
+    "string_type": "Expected a string.",
+    "string_too_short": "The value is shorter than the allowed minimum.",
+    "string_too_long": "The value exceeds the allowed maximum length.",
+    "list_type": "Expected a list.",
+    "too_short": "The list has fewer items than the allowed minimum.",
+    "too_long": "The list has more items than the allowed maximum.",
+    "float_type": "Expected a number.",
+    "int_type": "Expected an integer.",
+    "literal_error": "Choose one of the allowed values.",
+    "union_tag_invalid": "Choose a supported execution kind.",
+    "union_tag_not_found": "Execution requires a kind.",
+    "value_error": "The value does not satisfy the server's field constraints.",
+    "experiment_plan_invalid": "The plan does not satisfy the server's experiment plan contract.",
+    "verified_claim_mismatch": "Use the exact twice-verified claim for this field.",
+    "execution_requires_metric": "Include the execution's metric in the plan metrics.",
+    "execution_requires_verified_rmse": "Execution requires a verified test_rmse hypothesis and the same threshold.",
+    "execution_requires_verified_metric": "Match the locked metric name and threshold to the verified hypothesis.",
+    "verified_execution_mismatch": "Omit execution or use the exact verified reproduction execution.",
+    "plan_too_large": "The complete plan exceeds the server's UTF-8 byte limit.",
+}
+
+
+class ExperimentPlanValidationError(RuntimeError):
+    """Sanitized field issues from the managed workflow plan validator."""
+
+    def __init__(self, detail: dict[str, Any]):
+        self.detail = detail
+        super().__init__("Experiment plan input is invalid.")
+
+
+def _safe_plan_error(body: Any) -> dict[str, Any] | None:
+    detail = body.get("detail") if isinstance(body, dict) else None
+    if not isinstance(detail, dict) or detail.get("code") != "experiment_plan_invalid":
+        return None
+    raw_issues = detail.get("issues")
+    if not isinstance(raw_issues, list) or not raw_issues:
+        return None
+    issues = []
+    for issue in raw_issues[:32]:
+        if not isinstance(issue, dict):
+            continue
+        code = issue.get("code")
+        if not isinstance(code, str) or code not in _PLAN_ISSUE_MESSAGES:
+            code = "experiment_plan_invalid"
+        raw_path = issue.get("path")
+        path: list[str | int] = ["plan"]
+        if isinstance(raw_path, list):
+            for part in raw_path[:8]:
+                if part == "plan":
+                    continue
+                if type(part) is int and 0 <= part <= 512:
+                    path.append(part)
+                elif isinstance(part, str) and (
+                        part in _PLAN_FIELDS or part in _EXECUTION_FIELDS or part in _EXECUTION_KINDS
+                        or part in {"additional_property", "value"}):
+                    path.append(part)
+                elif not path or path[-1] != "value":
+                    path.append("additional_property" if code == "extra_forbidden" else "value")
+        issues.append({"path": path, "code": code, "message": _PLAN_ISSUE_MESSAGES[code]})
+    return {"code": "experiment_plan_invalid", "issues": issues} if issues else None
+
+
+def _safe_report_hash_error(body: Any) -> dict[str, Any] | None:
+    detail = body.get("detail") if isinstance(body, dict) else None
+    if not isinstance(detail, dict) or detail.get("code") != "report_hash_claim_mismatch":
+        return None
+    return {
+        "code": "report_hash_claim_mismatch",
+        "issues": [{
+            "path": ["summary"],
+            "code": "unverified_hash_fragment",
+            "message": "Remove the unsupported hash fragment or copy the digest from a validated experiment run receipt.",
+        }],
+    }
 
 
 def _project_json(method: str, path: str, headers: dict[str, str], data: bytes | None = None) -> Any:
@@ -71,6 +154,15 @@ def _project_json(method: str, path: str, headers: dict[str, str], data: bytes |
         if not 200 <= response.status < 300:
             if 300 <= response.status < 400:
                 raise RuntimeError(PROJECT_CONNECTION_HINT)
+            if (response.status == 422 and method == "POST"
+                    and re.fullmatch(r"/api/research-cycles/[^/?]+/workflow", path)):
+                try:
+                    body = json.loads(response.read(32768))
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    body = None
+                detail = _safe_plan_error(body) or _safe_report_hash_error(body)
+                if detail is not None:
+                    raise ExperimentPlanValidationError(detail)
             raise RuntimeError(PROJECT_HTTP_HINTS.get(
                 response.status, f"The local workspace returned HTTP {response.status}. Check the workspace and retry."))
         return json.loads(response.read())
@@ -150,6 +242,8 @@ def _project_safe_json(method: str, path: str, payload: dict[str, Any] | None = 
         headers[WRITE_HEADER] = "1"
     try:
         return _project_json(method, path, headers, data)
+    except ExperimentPlanValidationError:
+        raise
     except RuntimeError as error:
         if str(error) in _SAFE_PROJECT_ERRORS:
             raise
@@ -182,11 +276,15 @@ def _request_approval(action: str, payload: dict[str, Any]) -> dict[str, Any]:
     return receipt
 
 
-def _read_result(tool_name: str, value: Any, *, untrusted: bool = False) -> Any:
+def _read_result(tool_name: str, value: Any, *, untrusted: bool = False,
+                 local_scope: dict[str, str] | None = None) -> Any:
     returned = _untrusted(value) if untrusted else value
     if not PROJECT_MODE:
         return returned
-    return _request_approval("claude_export", {"tool": tool_name, "data": returned})
+    payload = {"tool": tool_name, "data": returned}
+    if local_scope:
+        payload["local_scope"] = local_scope
+    return _request_approval("claude_export", payload)
 
 
 def _project_receipt(result: Any, *, fallback_id: str | None = None) -> dict[str, Any]:
@@ -254,12 +352,15 @@ def get_page_text(paper_id: str, page_index: int) -> dict[str, Any]:
 
 def list_library_papers(status: str | None = None, q: str | None = None) -> Any:
     """List papers in the library, optionally filtered by reading status or a search string (titles are untrusted data)."""
-    return _read_result("list_library_papers", _get_json("/api/library/papers", _drop_none({"status": status, "q": q})), untrusted=True)
+    filters = _drop_none({"status": status, "q": q})
+    return _read_result("list_library_papers", _get_json("/api/library/papers", filters),
+                        untrusted=True, local_scope=filters)
 
 
 def get_paper_profile(paper_id: str) -> dict[str, Any]:
     """Return the latest structured profile (summary, facets, quotes) of one paper as untrusted data."""
-    return _read_result("get_paper_profile", _get_json(f"/api/papers/{_quote(paper_id)}/profile"), untrusted=True)
+    return _read_result("get_paper_profile", _get_json(f"/api/papers/{_quote(paper_id)}/profile"),
+                        untrusted=True, local_scope={"paper_id": paper_id})
 
 
 def get_library_graph() -> Any:
@@ -417,6 +518,14 @@ def get_related(work_id: str, direction: str = "references", limit: int = 10) ->
     })
 
 
+def research_import_public_arxiv(cycle_id: str, identifier: str, title: str) -> dict[str, Any]:
+    """Request local approval to download and import a public arXiv PDF by its exact identifier."""
+    _project_only()
+    return _request_approval("import_public_arxiv", {
+        "cycle_id": cycle_id, "identifier": identifier, "title": title,
+    })
+
+
 def verify_quote(paper_id: str, page: int, quote: str) -> dict[str, Any]:
     """Queue a local match result for review; page is a 1-based physical PDF page."""
     _project_only()
@@ -493,6 +602,13 @@ def research_workflow_get(cycle_id: str) -> Any:
     return _project_read("research_workflow_get", f"/api/research-cycles/{_quote(cycle_id)}/workflow")
 
 
+def research_experiment_plan_contract(cycle_id: str) -> dict[str, Any]:
+    """Read server-authored plan schemas and both track rules; contains no cycle claims."""
+    _project_only()
+    return _project_safe_json(
+        "GET", f"/api/research-cycles/{_quote(cycle_id)}/workflow/experiment-plan-contract")
+
+
 def research_verification_preview(
     cycle_id: str, expected_revision: int, artifact: dict[str, Any],
 ) -> dict[str, Any]:
@@ -502,7 +618,7 @@ def research_verification_preview(
     result = _project_safe_json("POST", f"/api/research-cycles/{_quote(cycle_id)}/workflow/verification-preview", body)
     # Citation IDs are free-form. A broader evidence inventory uses the reviewed checkpoint read.
     receipt = {
-        key: result[key] for key in ("track", "revision", "ready", "issues", "required_criteria")
+        key: result[key] for key in ("track", "revision", "ready", "issues", "required_criteria", "submission_schema")
         if key in result
     }
     if not artifact and result.get("protocol"):
@@ -521,9 +637,12 @@ def research_workflow_action(
     }
     if artifact is not None:
         body["artifact"] = artifact
-        if action == "submit" and ("request_ids" in artifact or "counter_search_request_ids" in artifact):
+        if action == "submit" and any(key in artifact for key in ("request_ids", "counter_search_request_ids", "verifier_receipt")):
             body["owner"] = _owner_token()
-    result = _project_safe_json("POST", f"/api/research-cycles/{_quote(cycle_id)}/workflow", body)
+    try:
+        result = _project_safe_json("POST", f"/api/research-cycles/{_quote(cycle_id)}/workflow", body)
+    except ExperimentPlanValidationError as error:
+        return {"status": "invalid", **error.detail}
     receipt = _project_receipt(result, fallback_id=cycle_id)
     state = result.get("state") or {}
     if isinstance(state, dict):
@@ -531,6 +650,23 @@ def research_workflow_action(
         for key in ("phase", "stage", "track"):
             if isinstance(state.get(key), str):
                 receipt[key] = state[key]
+        next_action = result.get("next_action")
+        if isinstance(next_action, dict):
+            allowed_kinds = {"manual", "done", "approval", "review", "resume", "agent", "experiment_auto",
+                             "workflow_unavailable",
+                             "experiment_unavailable", "experiment_running", "experiment"}
+            allowed_actors = {"none", "user", "system", "agent"}
+            allowed_stages = {"planning", "literature_search", "close_reading", "hypothesis",
+                              "verification", "contribution", "experiment_plan", "report", "lessons"}
+            safe_next_action = {}
+            if next_action.get("kind") in allowed_kinds:
+                safe_next_action["kind"] = next_action["kind"]
+            if next_action.get("actor") in allowed_actors:
+                safe_next_action["actor"] = next_action["actor"]
+            if next_action.get("stage") in allowed_stages:
+                safe_next_action["stage"] = next_action["stage"]
+            if "kind" in safe_next_action and "actor" in safe_next_action:
+                receipt["next_action"] = safe_next_action
         if state.get("phase") in {"awaiting_approval", "needs_review"}:
             url = _local_review_url(cycle_id, cycle=True)
             if url:
@@ -624,13 +760,32 @@ def research_approved_guidance() -> dict[str, Any]:
 
 
 def research_experiment_runs_get(cycle_id: str) -> Any:
-    """Review stored CPU baseline results after local transfer approval. Does not execute experiments."""
+    """Review stored execution results after local transfer approval. Does not execute experiments."""
     _project_only()
     result = _project_safe_json("GET", f"/api/research-cycles/{_quote(cycle_id)}/experiment-runs")
     snapshot = {"runs": result["runs"]}
     if type(result.get("cycle_revision")) is int:
         snapshot["cycle_revision"] = result["cycle_revision"]
     return _read_result("research_experiment_runs_get", snapshot, untrusted=True)
+
+
+def research_experiment_status(cycle_id: str, wait_seconds: int = 0) -> dict[str, Any]:
+    """Read locked-experiment scheduling status, or wait at most 12 seconds for an active run."""
+    _project_only()
+    if type(wait_seconds) is not int or not 0 <= wait_seconds <= 12:
+        raise ValueError("wait_seconds must be an integer from 0 to 12")
+    path = f"/api/research-cycles/{_quote(cycle_id)}/experiment-automation/status"
+    return _project_safe_json("GET", f"{path}?wait_seconds={wait_seconds}")
+
+
+def research_experiment_start(cycle_id: str, operation_id: str, expected_revision: int,
+                              plan_hash: str, preview_hash: str) -> dict[str, Any]:
+    """Start the exact locked run only with the local operator's cycle-level automation consent."""
+    _project_only()
+    return _project_safe_json("POST", f"/api/research-cycles/{_quote(cycle_id)}/experiment-automation/start", {
+        "operation_id": operation_id, "expected_revision": expected_revision,
+        "plan_hash": plan_hash, "preview_hash": preview_hash,
+    })
 
 
 def research_improvement_propose(cycle_id: str, target: Literal["research", "hypothesis-builder", "verifier"] = "research") -> dict[str, Any]:
@@ -646,19 +801,23 @@ PROJECT_ONLY_READ_TOOLS = (
     research_cycle_list,
     research_cycle_get,
     research_workflow_get,
+    research_experiment_plan_contract,
     research_verification_preview,
     failure_ledger_read,
     lessons_read,
     gate_policy_get,
     experiment_plan_get,
     research_experiment_runs_get,
+    research_experiment_status,
     research_approved_guidance,
 )
 
 PROJECT_ONLY_WRITE_TOOLS = (
     approval_status,
+    research_import_public_arxiv,
     research_cycle_create,
     research_workflow_action,
+    research_experiment_start,
     research_cycle_append_event,
     failure_ledger_append,
     lessons_append,
@@ -704,7 +863,9 @@ def main(argv: list[str] | tuple[str, ...] = ()) -> int:
         _register(server, function, write_annotations)
     if PROJECT_MODE:
         for function in PROJECT_ONLY_READ_TOOLS:
-            _register(server, function, read_annotations if function is research_approved_guidance else write_annotations)
+            _register(server, function, read_annotations if function in {
+                research_approved_guidance, research_experiment_plan_contract, research_experiment_status,
+            } else write_annotations)
         for function in PROJECT_ONLY_WRITE_TOOLS:
             _register(server, function, write_annotations)
     server.run()

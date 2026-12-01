@@ -35,10 +35,11 @@ const artifactLabels = {
 
 function artifactSummary(artifact) {
   if (!artifact) return [];
+  const split = artifact.method_protocol?.split?.per_seed?.[0];
   const rows = Object.entries(artifactLabels).flatMap(([key, title]) => {
     const value = (artifact.plan || artifact)[key];
     const shown = Array.isArray(value) ? value.join(' · ') : value;
-    return shown === undefined || shown === '' ? [] : [[title, shown]];
+    return shown === undefined || shown === '' ? [] : [[key === 'data' && split ? '제안서의 데이터 설명' : title, shown]];
   });
   if (Array.isArray(artifact.hypotheses)) {
     for (const [index, hypothesis] of artifact.hypotheses.entries()) {
@@ -49,28 +50,36 @@ function artifactSummary(artifact) {
   if (artifact.route_to) rows.push(['되돌아갈 단계', stageLabel[artifact.route_to] || artifact.route_to]);
   const execution = artifact.plan?.execution;
   if (execution) {
-    const mode = execution.kind === 'cpu_docker_predictions_v1' ? 'Docker CPU' : '고정 CPU 기준선';
-    rows.push(['실험 실행', `${mode} · 입력 ${execution.values.length}개 · 시드 ${execution.seeds.join(', ')}`],
-      ['평균 RMSE 한도', execution.max_test_rmse]);
+    const genericMetric = execution.kind === 'cpu_docker_metric_v1';
+    const mode = genericMetric ? 'Docker CPU · 지정 지표' :
+      execution.kind === 'cpu_docker_predictions_v1' ? 'Docker CPU' : '고정 CPU 기준선';
+    const inputCount = Array.isArray(execution.values)
+      ? `${execution.values.length}개 입력`
+      : `${Object.keys(execution.data || {}).length}개 입력 필드`;
+    rows.push(['실험 실행', `${mode} · ${inputCount} · 시드 ${execution.seeds.join(', ')}`]);
+    if (genericMetric) {
+      rows.push(['측정 지표', `${execution.metric_name} · ${execution.metric_direction === 'higher_is_better' ? '높을수록 좋음' : '낮을수록 좋음'}`],
+        ['지표 한도', execution.metric_threshold]);
+    } else {
+      rows.push(['평균 RMSE 한도', execution.max_test_rmse]);
+    }
+  }
+  if (split) {
+    rows.push(['실제 데이터 분할', `시드별로 행을 섞은 후 앞 ${split.train_count}개는 학습, 나머지 ${split.test_count}개는 평가에 사용`]);
   }
   return rows;
 }
 
-function nextClaudeAction(workflow) {
-  const phase = workflow.phase;
-  const stage = stageLabel[workflow.stage] || label(workflow.stage);
-  if (phase === 'completed') return '이 연구 주기의 Claude 작업은 완료되었습니다.';
-  if (phase === 'cancelled') return '취소된 연구 주기에는 Claude 작업이 없습니다.';
-  if (phase === 'paused') return '연구를 재개한 뒤 현재 단계의 자료를 준비합니다.';
-  if (phase === 'needs_review') return '사용자 검토 결과를 기다립니다. 재계획을 선택하면 Claude는 새 문헌 검색부터 시작합니다.';
-  if (phase === 'awaiting_approval' && workflow.pending) {
-    const next = stageLabel[workflow.pending.next_stage] || label(workflow.pending.next_stage);
-    return `제안이 승인되면 Claude는 ${next} 단계의 자료를 준비합니다.`;
-  }
-  return `Claude 대화로 돌아가 ${stage} 단계를 이어가세요. 새 세션에서는 /research resume에 주기 ID를 입력하세요.`;
-}
+const nextLabels = {
+  approval: '단계 제안 확인', review: '재계획 또는 종료 결정', resume: '일시 정지한 연구 재개',
+  experiment: '잠금 계획 실험 실행', experiment_running: '실험 실행 중',
+  experiment_unavailable: '실험 기록과 잠금 계획 확인', agent: '에이전트가 진행할 차례',
+  experiment_auto: 'Claude가 승인된 실험을 실행할 차례',
+  done: '연구 종료', manual: '수동 관리 주기', workflow_unavailable: '연구 상태 확인 필요',
+};
+const actorLabels = {user: '사용자', agent: '연구 에이전트', system: 'EasyResearch'};
 
-export async function showClaudeResearch({api, post, esc, $, heading}, approvalId = null, cycleId = null) {
+export async function showClaudeResearch({api, post, esc, $, heading}, approvalId = null, cycleId = null, onCycleSelect = null) {
   $('#content').innerHTML = heading('Claude 연구·승인', '연구 주기 기록과 외부 전송 요청을 확인합니다.') + `
     <div id="claude-research" class="claude-research">
       <section class="card card-pad" aria-labelledby="transfer-heading">
@@ -88,6 +97,11 @@ export async function showClaudeResearch({api, post, esc, $, heading}, approvalI
           <h2 id="cycle-heading">연구 주기</h2>
           <button type="button" class="secondary" id="cycles-refresh">주기 새로고침</button>
         </div>
+        <label for="cycle-action-filter">다음 행동으로 보기</label>
+        <select id="cycle-action-filter">
+          <option value="">전체 주기</option><option value="mine">내 확인 필요</option>
+          <option value="experiment">실험 실행 필요</option><option value="agent">에이전트 차례</option>
+        </select>
         <p id="cycles-status" role="status"></p>
         <ul class="claude-item-list" id="cycles-list"></ul>
         <div class="actions" id="cycles-pages"></div>
@@ -117,28 +131,38 @@ export async function showClaudeResearch({api, post, esc, $, heading}, approvalI
   const cycleDetail = node('#cycle-detail');
   const cycleStatus = node('#cycles-status');
   const improvements = mountResearchImprovements({api, post, esc}, node('#research-improvements'));
+  let transferListVersion = 0;
+  let selectedTransferId = null;
   let previewVersion = 0;
+  let cycleListVersion = 0;
   let cycleVersion = 0;
+  let selectedCycleId = cycleId;
+  let cycleLoadFailed = false;
   let reviewRetry = null;
+  let steeringRetry = null;
+  let cyclePage = 0;
+  const actionFilter = node('#cycle-action-filter');
 
   async function loadTransfers(message) {
+    const version = ++transferListVersion;
     const button = node('#transfers-refresh');
     button.disabled = true;
     try {
       const {requests} = await api(APPROVALS);
-      if (!root.isConnected) return;
+      if (!root.isConnected || version !== transferListVersion) return;
       transfers.innerHTML = requests.map(item => `<li><button type="button" class="secondary"
         data-transfer="${esc(item.request_id)}">${esc(item.tool)} · ${esc(label(item.status))}</button>
         <span>${esc(item.request_id.slice(0, 8))} · ${esc(displayTime(item.created_at))}</span></li>`).join('');
       transferStatus.textContent = message || (requests.length ? `전송 요청 ${requests.length}개` : '대기 중인 요청이 없습니다.');
     } catch {
-      transferStatus.textContent = '전송 요청을 불러오지 못했습니다. 새로고침하세요.';
+      if (root.isConnected && version === transferListVersion) transferStatus.textContent = '전송 요청을 불러오지 못했습니다. 새로고침하세요.';
     } finally {
-      button.disabled = false;
+      if (root.isConnected && version === transferListVersion) button.disabled = false;
     }
   }
 
-  async function openPreview(id) {
+  async function openPreview(id, {focus = true} = {}) {
+    selectedTransferId = id;
     const version = ++previewVersion;
     preview.textContent = '전송 내용을 불러오는 중입니다.';
     try {
@@ -147,18 +171,22 @@ export async function showClaudeResearch({api, post, esc, $, heading}, approvalI
       preview.innerHTML = `<section class="claude-detail" aria-labelledby="preview-title">
         <h3 id="preview-title" tabindex="-1">전송 내용 미리보기</h3>
         <dl>
+          <dt>요청 ID</dt><dd><code>${esc(item.request_id)}</code></dd>
           <dt>받는 곳</dt><dd>${esc(item.destination)}</dd>
           <dt>상태</dt><dd>${esc(label(item.status))}</dd>
           <dt>만료</dt><dd>${esc(displayTime(item.expires_at))}</dd>
+          ${item.local_scope ? `<dt>로컬 조회 조건</dt><dd>${Object.entries(item.local_scope).map(([key, value]) =>
+            `<div>${esc(({q: '검색어', status: '읽기 상태', paper_id: '논문 ID'})[key] || key)} <code>${esc(value)}</code></div>`).join('')}</dd>` : ''}
           ${item.hash ? `<dt>미리보기 SHA-256</dt><dd><code>${esc(item.hash)}</code></dd>` : ''}
         </dl>
+        ${item.status === 'approved' ? '<p>전송을 승인했습니다. 요청을 만든 연구 세션에서 같은 요청을 이어가세요.</p>' : ''}
         ${item.preview === undefined ? '' : `<pre tabindex="0" aria-label="전송할 내용">${esc(item.preview)}</pre>`}
         ${item.status !== 'approval_required' ? '' : `<div class="actions">
           <button type="button" class="secondary" data-decision="reject">거절</button>
           <button type="button" class="primary" data-decision="approve">전송 승인</button>
         </div>`}
       </section>`;
-      node('#preview-title').focus();
+      if (focus) node('#preview-title').focus();
       preview.querySelectorAll('[data-decision]').forEach(button => {
         button.onclick = () => decide(item, button.dataset.decision, version);
       });
@@ -173,9 +201,10 @@ export async function showClaudeResearch({api, post, esc, $, heading}, approvalI
     try {
       await post(`${APPROVALS}/${encodeURIComponent(item.request_id)}/decision`, {hash: item.hash, decision});
       if (!root.isConnected || version !== previewVersion) return;
-      preview.textContent = '';
-      await loadTransfers(decision === 'approve' ? '전송을 승인했습니다.' : '요청을 거절했습니다.');
-      node('#transfers-refresh').focus();
+      await Promise.all([
+        loadTransfers(decision === 'approve' ? '전송을 승인했습니다.' : '요청을 거절했습니다.'),
+        openPreview(item.request_id),
+      ]);
     } catch {
       if (version === previewVersion) {
         transferStatus.textContent = '결정을 기록할 수 없습니다. 요청을 다시 열어 상태를 확인하세요.';
@@ -198,40 +227,122 @@ export async function showClaudeResearch({api, post, esc, $, heading}, approvalI
   }
 
   async function loadCycles(offset = 0) {
+    const version = ++cycleListVersion;
     const button = node('#cycles-refresh');
     button.disabled = true;
     try {
-      const result = await api(`${CYCLES}?limit=${PAGE_SIZE}&offset=${offset}`);
-      if (!root.isConnected) return;
-      cycles.innerHTML = result.items.map(item => `<li><button type="button" class="secondary"
-        data-cycle="${esc(item.id)}">${esc(item.topic)}</button><span>${esc(label(item.status))} · ${esc(item.id.slice(0, 8))}</span></li>`).join('');
-      cycleStatus.textContent = result.total ? `연구 주기 ${result.total}개` : '저장된 연구 주기가 없습니다.';
+      const filter = actionFilter?.value;
+      const query = `limit=${PAGE_SIZE}&offset=${offset}&include_next_action=true${filter ? `&next_filter=${encodeURIComponent(filter)}` : ''}`;
+      const result = await api(`${CYCLES}?${query}`);
+      if (!root.isConnected || version !== cycleListVersion) return;
+      if (offset && offset >= result.total) return loadCycles(Math.max(0, Math.floor((result.total - 1) / PAGE_SIZE) * PAGE_SIZE));
+      cyclePage = offset;
+      cycles.innerHTML = result.items.map(item => `<li>
+        <button type="button" class="secondary" data-cycle="${esc(item.id)}"
+          ${item.id === selectedCycleId ? 'aria-current="true"' : ''}>${esc(item.topic)}</button>
+        <span>${esc(item.next_action?.kind === 'done' ? label(item.status) : nextLabels[item.next_action?.kind] || label(item.status))}${item.next_action?.kind === 'agent'
+          ? ` · ${esc(stageLabel[item.next_action.stage] || '')}` : ''} · ${esc(item.id.slice(0, 8))}</span>
+        </li>`).join('');
+      cycleStatus.textContent = result.total ? `연구 주기 ${result.total}개` : filter
+        ? '이 행동을 기다리는 연구 주기가 없습니다.' : '저장된 연구 주기가 없습니다.';
       pagination(node('#cycles-pages'), offset, result.total, loadCycles);
     } catch {
-      cycleStatus.textContent = '연구 주기를 불러오지 못했습니다.';
+      if (root.isConnected && version === cycleListVersion) {
+        cycleStatus.textContent = '목록을 갱신하지 못했습니다. 기존 목록을 표시하고 있습니다.';
+      }
     } finally {
-      button.disabled = false;
+      if (root.isConnected && version === cycleListVersion) button.disabled = false;
+    }
+  }
+
+  async function loadExperimentAutomation(path, version) {
+    const target = node('#cycle-experiment-automation');
+    if (!target) return;
+    target.textContent = '실험 자동 실행 설정을 불러오는 중입니다.';
+    try {
+      const policy = await api(`${path}/experiment-automation`);
+      if (!root.isConnected || version !== cycleVersion) return;
+      target.innerHTML = `<section aria-labelledby="experiment-automation-title">
+        <h5 id="experiment-automation-title">실험 실행 정책</h5>
+        <form data-experiment-automation>
+          <p><label><input type="checkbox" name="enabled"> 승인된 고정 계획 자동 실행</label></p>
+          <div data-receipt-sharing>
+            <p><label><input type="checkbox" name="share_receipts"> 실행 영수증 공유</label></p>
+            <p>공유 항목은 실행 ID, 상태, 수치 지표, 승인된 계획의 해시입니다. 코드·데이터·문서 내용은 포함하지 않습니다.</p>
+          </div>
+          <button type="submit" class="secondary">실행 정책 저장</button>
+          <p role="status" data-experiment-automation-status></p>
+        </form>
+      </section>`;
+      const form = target.querySelector('[data-experiment-automation]');
+      const enabled = form.elements.enabled;
+      const shareReceipts = form.elements.share_receipts;
+      const sharing = target.querySelector('[data-receipt-sharing]');
+      const status = target.querySelector('[data-experiment-automation-status]');
+      enabled.checked = policy.enabled === true;
+      shareReceipts.checked = policy.share_receipts === true;
+      shareReceipts.disabled = !enabled.checked;
+      sharing.hidden = !enabled.checked;
+      enabled.onchange = () => {
+        shareReceipts.disabled = !enabled.checked;
+        sharing.hidden = !enabled.checked;
+      };
+      form.onsubmit = async event => {
+        event.preventDefault();
+        const save = form.querySelector('button[type="submit"]');
+        save.disabled = true;
+        status.textContent = '실행 정책을 저장하고 있습니다.';
+        const body = {enabled: enabled.checked};
+        if (enabled.checked) body.share_receipts = shareReceipts.checked;
+        try {
+          const updated = await api(`${path}/experiment-automation`, {
+            method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+          });
+          if (!root.isConnected || version !== cycleVersion) return;
+          enabled.checked = updated.enabled === true;
+          shareReceipts.checked = updated.share_receipts === true;
+          shareReceipts.disabled = !enabled.checked;
+          sharing.hidden = !enabled.checked;
+          status.textContent = enabled.checked
+            ? '승인된 계획의 자동 실행 정책을 저장했습니다.' : '자동 실행을 끄고 저장했습니다.';
+        } catch (error) {
+          if (!root.isConnected || version !== cycleVersion) return;
+          status.textContent = `실행 정책을 저장하지 못했습니다 (${error?.message || '서버에 연결할 수 없습니다.'}).`;
+        } finally {
+          if (save.isConnected) save.disabled = false;
+        }
+      };
+    } catch {
+      if (root.isConnected && version === cycleVersion) {
+        target.textContent = '실험 자동 실행 정책을 불러오지 못했습니다. 새로고침 후 다시 확인하세요.';
+      }
     }
   }
 
   async function loadCycle(id, offset = 0) {
     const version = ++cycleVersion;
+    cycleLoadFailed = false;
     cycleDetail.textContent = '연구 주기를 불러오는 중입니다.';
     try {
       const path = `${CYCLES}/${encodeURIComponent(id)}`;
-      const [result, workflow] = await Promise.all([
+      const [cycleResult, workflowResult] = await Promise.allSettled([
         api(`${path}?limit=${PAGE_SIZE}&offset=${offset}`), api(`${path}/workflow`),
       ]);
       if (!root.isConnected || version !== cycleVersion) return;
+      if (cycleResult.status === 'rejected') throw cycleResult.reason;
+      const result = cycleResult.value;
+      const workflow = workflowResult.status === 'fulfilled' ? workflowResult.value : null;
       const {cycle, events} = result;
       cycleDetail.innerHTML = `<section class="claude-detail" aria-labelledby="cycle-detail-title">
         <h3 id="cycle-detail-title" tabindex="-1">${esc(cycle.topic)}</h3>
         <p>주기 ID <code>${esc(cycle.id)}</code></p>
         <p><button type="button" class="secondary" data-improve-cycle>이 주기로 개선안 만들기</button></p>
-        ${workflow.state ? '' : `<p>${esc(label(cycle.status))} · ${esc(stageLabel[cycle.current_stage] || cycle.current_stage)} · 리비전 ${esc(cycle.revision)}</p>`}
-        <div id="cycle-workflow"></div>
+        ${workflow?.state ? '' : `<p>${esc(label(cycle.status))} · ${esc(stageLabel[cycle.current_stage] || cycle.current_stage)} · 리비전 ${esc(cycle.revision)}</p>`}
+        <div id="cycle-workflow">${workflowResult.status === 'rejected' ? `<p role="status">자동 연구 단계 상태를 불러오지 못했습니다. 다시 확인하세요.
+          <button type="button" class="secondary" data-cycle-workflow-retry>단계 다시 불러오기</button></p>` : ''}</div>
+        <div id="cycle-experiment-automation"></div>
         <div id="cycle-experiment"></div>
-        ${workflow.state?.artifacts?.report ? '<div id="cycle-manuscript"></div>' : ''}
+        ${workflow?.state?.artifacts?.report ? '<div id="cycle-manuscript"></div>' : ''}
         ${events.length ? `<ol start="${offset + 1}">${events.map(event => `<li><details>
           <summary>${esc(event.stage)} · ${esc(event.kind)}</summary>
           <pre tabindex="0" aria-label="단계 산출물">${esc(JSON.stringify(event.artifact, null, 2))}</pre>
@@ -240,17 +351,93 @@ export async function showClaudeResearch({api, post, esc, $, heading}, approvalI
       </section>`;
       pagination(node('#events-pages'), offset, result.total, next => loadCycle(id, next));
       node('[data-improve-cycle]').onclick = () => improvements.selectCycle(cycle.id);
-      if (workflow.state) renderWorkflow(path, workflow.state, version, id, offset, events);
-      void mountResearchExperiment({api, post, esc}, node('#cycle-experiment'), path);
+      const workflowRetry = node('[data-cycle-workflow-retry]');
+      if (workflowRetry) workflowRetry.onclick = () => loadCycle(id, offset);
+      if (workflow?.state) renderWorkflow(path, workflow.state, version, id, offset, events, workflow.next_action);
+      if (workflow?.state) void loadExperimentAutomation(path, version);
+      let handoffRefresh = 0;
+      const refreshHandoff = async () => {
+        if (!workflow?.state || version !== cycleVersion || !root.isConnected) return;
+        const update = ++handoffRefresh;
+        try {
+          const current = await api(`${path}/workflow`);
+          if (version !== cycleVersion || update !== handoffRefresh || !root.isConnected) return;
+          if (current.state?.revision !== workflow.state.revision) {
+            await Promise.all([loadCycle(id, offset), loadCycles(cyclePage)]);
+          } else {
+            renderHandoff(id, current.next_action, current.state);
+            await loadCycles(cyclePage);
+          }
+        } catch {
+          if (version === cycleVersion && update === handoffRefresh) {
+            const message = node('#research-handoff-status');
+            if (message) message.textContent = '다음 행동을 갱신하지 못했습니다. 단계 새로고침으로 다시 확인하세요.';
+          }
+        }
+      };
+      const experiment = mountResearchExperiment({api, post, esc, onChange: refreshHandoff}, node('#cycle-experiment'), path);
+      if (workflow?.next_action?.kind === 'experiment_running') void Promise.resolve(experiment).then(refreshHandoff);
       const manuscript = node('#cycle-manuscript');
       if (manuscript) mountResearchManuscript({api}, manuscript, path);
       node('#cycle-detail-title').focus();
     } catch {
-      if (version === cycleVersion) cycleDetail.textContent = '연구 주기 상세를 불러오지 못했습니다.';
+      if (version === cycleVersion) {
+        cycleLoadFailed = true;
+        cycleDetail.textContent = '연구 주기 상세를 불러오지 못했습니다.';
+      }
     }
   }
 
-  function renderWorkflow(path, workflow, version, id, offset, events) {
+  function selectCycle(id) {
+    if (id === selectedCycleId) {
+      if (cycleLoadFailed) void loadCycle(id);
+      return;
+    }
+    selectedCycleId = id;
+    cycleLoadFailed = false;
+    cycles.querySelector('[aria-current="true"]')?.removeAttribute('aria-current');
+    for (const button of cycles.querySelectorAll('[data-cycle]')) {
+      if (button.dataset.cycle === id) button.setAttribute('aria-current', 'true');
+    }
+    onCycleSelect?.(id);
+    void loadCycle(id);
+  }
+
+  function renderHandoff(id, action, workflow) {
+    const target = node('#research-handoff');
+    if (!target || !action || !Object.hasOwn(nextLabels, action.kind)) return;
+    const copyCommand = action.actor === 'agent' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
+    const command = `/research resume ${id}`;
+    const step = action.kind === 'agent' && action.stage === 'report'
+      ? '저장된 연구 기록으로 보고 이어가기'
+      : nextLabels[action.kind];
+    target.innerHTML = `<h5>다음 행동</h5>
+      <p>${actorLabels[action.actor] ? `<strong>${esc(actorLabels[action.actor])}</strong> · ` : ''}${esc(step)}
+      ${action.kind === 'agent' && stageLabel[workflow.stage] ? ` · ${esc(stageLabel[workflow.stage])}` : ''}</p>
+      ${['experiment', 'experiment_unavailable'].includes(action.kind) ? '<button type="button" class="secondary" data-jump-experiment>실험 영역으로 이동</button>' : ''}
+      ${copyCommand ? `<div class="research-handoff-command"><label for="research-resume-command">새 세션에서 이어가기</label>
+        <input id="research-resume-command" type="text" readonly value="${esc(command)}">
+        <button type="button" class="secondary" data-copy-resume>재개 명령 복사</button></div>` : ''}
+      <p id="research-handoff-status" role="status"></p>`;
+    const jump = target.querySelector('[data-jump-experiment]');
+    if (jump) jump.onclick = () => node('#experiment-run-title')?.focus();
+    const copy = target.querySelector('[data-copy-resume]');
+    if (copy) copy.onclick = async () => {
+      const message = target.querySelector('#research-handoff-status');
+      try {
+        await navigator.clipboard.writeText(command);
+        if (message.isConnected) message.textContent = '재개 명령을 복사했습니다.';
+      } catch {
+        if (!message.isConnected) return;
+        const input = target.querySelector('#research-resume-command');
+        input.focus();
+        input.select();
+        message.textContent = '선택한 재개 명령을 직접 복사하세요.';
+      }
+    };
+  }
+
+  function renderWorkflow(path, workflow, version, id, offset, events, nextAction) {
     const target = node('#cycle-workflow');
     const {phase, stage, pending, revision, last_result: result} = workflow;
     const reasonCodes = result?.reason_codes?.join(', ') || result?.reason_code;
@@ -258,12 +445,22 @@ export async function showClaudeResearch({api, post, esc, $, heading}, approvalI
     const report = workflow.artifacts?.report?.summary;
     const reportedRun = workflow.artifacts?.report?.run;
     const repeatedRun = workflow.artifacts?.report?.repeat_run;
+    const reportedMetric = reportedRun?.evaluation?.metric || 'test_rmse';
+    const reportedMetricValue = reportedRun?.metrics?.[reportedMetric];
+    const reportedMetricLabel = reportedMetric === 'test_rmse' ? 'RMSE' : reportedMetric;
+    const iterations = workflow.artifacts?.experiment_iterations || [];
+    const comparison = workflow.artifacts?.report?.comparison;
     const reproduction = workflow.track === 'reproduction';
     const verificationIssues = Array.isArray(result?.verification_issues) ? result.verification_issues : [];
     const reportedFailure = experimentFailureMessage(reportedRun?.reason);
     const canPause = phase === 'ready' || phase === 'awaiting_approval';
     const canDecide = pending && phase === 'awaiting_approval';
     const reviewNeeded = phase === 'needs_review';
+    const canSteer = !['completed', 'cancelled'].includes(phase);
+    const pausedForReview = phase === 'paused' && workflow.paused_from === 'needs_review';
+    const canRestart = !reviewNeeded && !pausedForReview && !workflow.artifacts?.experiment_plan;
+    const operatorInstructions = Array.isArray(workflow.operator_instructions) ? workflow.operator_instructions : [];
+    const latestInstruction = operatorInstructions.at(-1);
     const reviewReason = result?.message || result?.note || (result?.reason_codes?.length
       ? `검증 사유 ${result.reason_codes.join(', ')}` : result?.reason_code || '자동 연구 단계에서 사용자 검토를 요청했습니다.');
     const currentAttempt = events?.find(event => event.kind === 'workflow_v1' && event.artifact?.revision === revision)?.artifact;
@@ -274,7 +471,14 @@ export async function showClaudeResearch({api, post, esc, $, heading}, approvalI
       <h4 id="workflow-title">자동 연구 단계</h4>
       <p>${esc(stageLabel[stage] || stage)} · ${esc(label(phase))} · 리비전 ${esc(revision)}</p>
       ${reproduction ? '<p><strong>기술 재현</strong> · 같은 잠금 계획의 별도 CPU 실행 2건을 비교합니다.</p>' : ''}
-      <p><strong>다음 Claude 동작</strong> · ${esc(nextClaudeAction(workflow))}</p>
+      <div id="research-handoff" class="research-handoff"></div>
+      ${iterations.length ? `<h5>실험 재계획 기록</h5><ol>${iterations.map(attempt =>
+        `<li>${esc(attempt.analysis)} · ${esc(label(attempt.status))} · ${typeof (attempt.metric ? attempt.metric_value : attempt.test_rmse) === 'number'
+          ? `평균 ${esc(attempt.metric === 'test_rmse' || !attempt.metric ? 'RMSE' : attempt.metric)} ${esc(attempt.metric ? attempt.metric_value : attempt.test_rmse)}`
+          : '측정값 없음'} · <code>${esc(attempt.run_id)}</code></li>`
+      ).join('')}</ol>` : ''}
+      ${comparison ? `<p>${comparison.status === 'comparable' ? `이전 실행 대비 평균 ${esc(comparison.metric === 'test_rmse' || !comparison.metric ? 'RMSE' : comparison.metric)} 변화 (현재 − 이전) ${esc(comparison.delta)}`
+        : comparison.status === 'conditions_changed' ? '입력 또는 시드가 달라 직접 비교할 수 없습니다.' : '완료된 측정값이 부족해 변화량을 계산할 수 없습니다.'}</p>` : ''}
       ${stage === 'verification' ? `<p>Claude 대화에서 제출 전 항목별 근거 점검을 확인할 수 있습니다. ${reproduction ? '검증 항목은 출처, 실행 조건, 반복 판정입니다.' : '학술 검증에는 C1–C7, 반증 검색, 선행 연구 비교가 필요합니다.'}</p>` : ''}
       ${reviewNeeded ? `<section aria-labelledby="human-review-title">
         <h5 id="human-review-title">사용자 검토 필요</h5>
@@ -297,13 +501,36 @@ export async function showClaudeResearch({api, post, esc, $, heading}, approvalI
           <p role="status" data-review-status></p>
         </form>
       </section>` : ''}
+      ${latestInstruction ? `<section aria-labelledby="saved-steering-title">
+        <h5 id="saved-steering-title">저장된 연구 지침</h5>
+        <p>${esc(stageLabel[latestInstruction.applies_from_stage] || latestInstruction.applies_from_stage)} 단계부터 · ${esc(latestInstruction.mode === 'restart' ? '계획 단계에서 다시 시작' : '현재 단계 완료 뒤 적용')}</p>
+        <p>${esc(latestInstruction.instruction)}</p>
+      </section>` : ''}
+      ${canSteer ? `<section aria-labelledby="workflow-steering-title">
+        <h5 id="workflow-steering-title">연구 지침 저장</h5>
+        <p>기본 지침은 현재 단계가 끝난 뒤 적용됩니다. 이 화면에서 저장한 지침은 새로고침과 재개 후에도 유지됩니다. Claude 대화에 보낸 지시는 현재 대화 차례에 반영됩니다.</p>
+        <p>다시 시작은 새 계획 단계로 돌아갑니다. 잠긴 실험 계획이나 사용자 검토 상태를 변경하지 않습니다.</p>
+        <form data-workflow-steering>
+          <label for="workflow-steering-instruction">다음 단계에 반영할 지침</label>
+          <textarea id="workflow-steering-instruction" name="instruction" required maxlength="2000" rows="4"></textarea>
+          <label for="workflow-steering-mode">적용 시점</label>
+          <select id="workflow-steering-mode" name="mode">
+            <option value="future">현재 단계 완료 뒤 (기본값)</option>
+            <option value="restart" ${canRestart ? '' : 'disabled'}>계획 단계부터 다시 시작${canRestart ? '' : ' (잠긴 계획 또는 사용자 검토 상태에서는 불가)'}</option>
+          </select>
+          <p>길이 제한은 2,000자입니다. 현재 단계의 제안 승인이 대기 중이면 새 지침 저장과 함께 그 승인은 무효가 됩니다.</p>
+          <button type="submit" class="secondary">지침 저장</button>
+          <p role="status" data-steering-status></p>
+        </form>
+      </section>` : ''}
       ${reasonCodes ? `<p>최근 검증 결과 <strong>${esc(reasonCodes)}</strong>${reasonText ? ` · ${esc(reasonText)}` : ''}</p>` : ''}
       ${verificationIssues.length ? `<section aria-label="검증 제출 보완 항목"><ul>${verificationIssues.map(issue =>
         `<li>${issue.criterion_id ? `<strong>${esc(issue.criterion_id)}</strong> · ` : ''}${esc(issue.message)}</li>`).join('')}</ul></section>` : ''}
       ${report ? `<details><summary>연구 보고서</summary>
         <pre tabindex="0" aria-label="연구 보고서">${esc(report)}</pre>
         ${reportedRun ? `<p>참조 실험 <code>${esc(reportedRun.run_id)}</code> · ${esc(label(reportedRun.status))}
-          ${typeof reportedRun.metrics?.test_rmse === 'number' ? ` · 기록된 평균 RMSE ${esc(reportedRun.metrics.test_rmse)}` : ''}</p>
+          ${typeof reportedMetricValue === 'number' ? ` · 기록된 평균 ${esc(reportedMetricLabel)} ${esc(reportedMetricValue)}` : ''}
+          ${reportedRun.evaluation?.outcome ? ` · ${esc(label(reportedRun.evaluation.outcome))}` : ''}</p>
           ${reportedRun.image_digest ? `<p>Docker CPU 이미지 <code>${esc(reportedRun.image_digest)}</code></p>` : ''}
           ${reportedFailure ? `<p>${esc(reportedFailure)}</p>` : ''}` : ''}
         ${repeatedRun ? `<p>반복 실험 <code>${esc(repeatedRun.run_id)}</code> · ${esc(label(repeatedRun.status))}</p>` : ''}
@@ -323,11 +550,12 @@ export async function showClaudeResearch({api, post, esc, $, heading}, approvalI
         ${phase === 'paused' ? '<button type="button" class="primary" data-workflow-action="resume">연구 재개</button>' : ''}
       </div>
     </section>`;
+    renderHandoff(id, nextAction, workflow);
     const buttons = [...target.querySelectorAll('[data-workflow-refresh], [data-workflow-decision], [data-workflow-action]')];
     for (const button of buttons) {
       button.onclick = async () => {
         if (button.hasAttribute('data-workflow-refresh')) {
-          await loadCycle(id, offset);
+          await Promise.all([loadCycle(id, offset), loadCycles(cyclePage)]);
           return;
         }
         buttons.forEach(item => { item.disabled = true; });
@@ -337,8 +565,8 @@ export async function showClaudeResearch({api, post, esc, $, heading}, approvalI
           if (decision) await post(`${path}/workflow/decision`, {...request, decision, hash: pending.hash});
           else await post(`${path}/workflow`, {...request, action: button.dataset.workflowAction});
           if (!root.isConnected || version !== cycleVersion) return;
-          await loadCycle(id, offset);
-          cycleStatus.textContent = '연구 단계에 결정을 기록했습니다.';
+          await Promise.all([loadCycle(id, offset), loadCycles(cyclePage)]);
+          cycleStatus.textContent = '연구 단계에 결정을 기록했습니다. 다음 행동을 확인하세요.';
         } catch {
           if (!root.isConnected || version !== cycleVersion) return;
           await loadCycle(id, offset);
@@ -347,13 +575,13 @@ export async function showClaudeResearch({api, post, esc, $, heading}, approvalI
       };
     }
     const reviewForm = target.querySelector('[data-workflow-review]');
-    if (!reviewForm) return;
-    const reviewNote = reviewForm.elements.note;
-    if (reviewRetry?.cycleId === id && reviewRetry.request.expected_revision === revision) {
-      reviewNote.value = reviewRetry.request.note;
-    }
-    reviewNote.oninput = () => reviewNote.setCustomValidity('');
-    reviewForm.onsubmit = async event => {
+    if (reviewForm) {
+      const reviewNote = reviewForm.elements.note;
+      if (reviewRetry?.cycleId === id && reviewRetry.request.expected_revision === revision) {
+        reviewNote.value = reviewRetry.request.note;
+      }
+      reviewNote.oninput = () => reviewNote.setCustomValidity('');
+      reviewForm.onsubmit = async event => {
       event.preventDefault();
       const submitter = event.submitter;
       const decision = submitter?.value;
@@ -378,7 +606,7 @@ export async function showClaudeResearch({api, post, esc, $, heading}, approvalI
         const response = await post(`${path}/workflow/review`, request);
         if (!root.isConnected || version !== cycleVersion) return;
         reviewRetry = null;
-        await loadCycle(id, offset);
+        await Promise.all([loadCycle(id, offset), loadCycles(cyclePage)]);
         cycleStatus.textContent = response.replayed
           ? '같은 사용자 검토 요청을 다시 확인했습니다.'
           : decision === 'replan' ? '재계획을 기록했습니다. Claude는 새 문헌 검색부터 진행합니다.' : '연구 주기를 종료했습니다.';
@@ -390,6 +618,55 @@ export async function showClaudeResearch({api, post, esc, $, heading}, approvalI
           : `검토 결정을 저장하지 못했습니다 (${detail}). 같은 입력으로 다시 제출하면 동일 요청 ID를 사용합니다.`;
       } finally {
         if (reviewForm.isConnected) submitButtons.forEach(item => { item.disabled = false; });
+      }
+      };
+    }
+
+    const steeringForm = target.querySelector('[data-workflow-steering]');
+    if (!steeringForm) return;
+    const instructionField = steeringForm.elements.instruction;
+    const modeField = steeringForm.elements.mode;
+    if (steeringRetry?.cycleId === id && steeringRetry.request.expected_revision === revision) {
+      instructionField.value = steeringRetry.request.instruction;
+      modeField.value = steeringRetry.request.mode;
+    }
+    instructionField.oninput = () => instructionField.setCustomValidity('');
+    steeringForm.onsubmit = async event => {
+      event.preventDefault();
+      const instruction = instructionField.value.trim();
+      const mode = modeField.value;
+      if (!instruction || !['future', 'restart'].includes(mode)) {
+        instructionField.setCustomValidity(instruction ? '' : '저장할 지침을 입력하세요.');
+        steeringForm.reportValidity();
+        return;
+      }
+      instructionField.setCustomValidity('');
+      const fields = {expected_revision: revision, instruction, mode};
+      const request = steeringRetry && steeringRetry.cycleId === id
+        && steeringRetry.request.expected_revision === fields.expected_revision
+        && steeringRetry.request.instruction === fields.instruction && steeringRetry.request.mode === fields.mode
+        ? steeringRetry.request : {operation_id: crypto.randomUUID(), ...fields};
+      steeringRetry = {cycleId: id, request};
+      const save = steeringForm.querySelector('button[type="submit"]');
+      const status = steeringForm.querySelector('[data-steering-status]');
+      save.disabled = true;
+      status.textContent = '지침을 이 연구 주기에 저장하고 있습니다.';
+      try {
+        const response = await post(`${path}/workflow/steering`, request);
+        if (!root.isConnected || version !== cycleVersion) return;
+        steeringRetry = null;
+        await Promise.all([loadCycle(id, offset), loadCycles(cyclePage)]);
+        cycleStatus.textContent = response.replayed
+          ? '같은 저장 지침 요청을 다시 확인했습니다.'
+          : mode === 'restart' ? '지침을 저장하고 계획 단계로 돌아갔습니다.' : '지침을 저장했습니다. 현재 단계가 끝난 뒤 적용됩니다.';
+      } catch (error) {
+        if (!root.isConnected || version !== cycleVersion) return;
+        const detail = error?.message || '서버에 연결할 수 없습니다.';
+        status.textContent = error?.status === 409
+          ? `현재 연구 상태가 바뀌었을 수 있습니다 (${detail}). 최신 단계를 새로고침한 뒤 다시 확인하세요. 같은 입력으로 다시 제출하면 동일 요청 ID를 사용합니다.`
+          : `지침을 저장하지 못했습니다 (${detail}). 같은 입력으로 다시 제출하면 동일 요청 ID를 사용합니다.`;
+      } finally {
+        if (save.isConnected) save.disabled = false;
       }
     };
   }
@@ -448,9 +725,12 @@ export async function showClaudeResearch({api, post, esc, $, heading}, approvalI
   });
   cycles.addEventListener('click', event => {
     const item = event.target.closest('[data-cycle]');
-    if (item) loadCycle(item.dataset.cycle);
+    if (item) selectCycle(item.dataset.cycle);
   });
-  node('#transfers-refresh').onclick = () => loadTransfers();
-  node('#cycles-refresh').onclick = () => loadCycles();
+  node('#transfers-refresh').onclick = () => Promise.all([
+    loadTransfers(), selectedTransferId && openPreview(selectedTransferId, {focus: false}),
+  ]);
+  node('#cycles-refresh').onclick = () => loadCycles(cyclePage);
+  if (actionFilter) actionFilter.onchange = () => loadCycles();
   await Promise.all([loadTransfers(), loadCycles(), loadPolicy(), improvements.refresh(), approvalId && openPreview(approvalId), cycleId && loadCycle(cycleId)]);
 }

@@ -1,15 +1,54 @@
 """Build a local manuscript scaffold from a saved research checkpoint."""
+from __future__ import annotations
 
 import html
 import json
 import re
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Path
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
-from . import research_experiments, research_workflow, storage
+from . import research_cycles, research_experiments, research_workflow, storage
 
 
 router = APIRouter()
+
+SETTING_PREFIX = "research_manuscript:draft:v1:"
+MAX_DRAFT_BYTES = 1024 * 1024
+
+
+class ManuscriptDraftUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    markdown: StrictStr
+    expected_revision: StrictInt = Field(ge=0)
+    source_revision: StrictInt = Field(ge=0)
+
+
+def _draft_key(cycle_id: str) -> str:
+    return SETTING_PREFIX + cycle_id
+
+
+def _load_draft(con, cycle_id: str) -> dict | None:
+    row = con.execute("SELECT value FROM settings WHERE key=?", (_draft_key(cycle_id),)).fetchone()
+    if row is None:
+        return None
+    try:
+        value = json.loads(row["value"])
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise HTTPException(503, "The manuscript draft is unreadable.") from exc
+    if (not isinstance(value, dict) or value.get("version") != 1 or
+            not isinstance(value.get("markdown"), str) or
+            type(value.get("revision")) is not int or value["revision"] < 1 or
+            type(value.get("source_revision")) is not int or value["source_revision"] < 0 or
+            not isinstance(value.get("updated_at"), str)):
+        raise HTTPException(503, "The manuscript draft is invalid.")
+    return {key: value[key] for key in ("markdown", "revision", "source_revision", "updated_at")}
+
+
+def _draft_response(draft: dict | None) -> dict:
+    return {"draft": draft}
 
 
 def _text(value: str) -> str:
@@ -51,8 +90,7 @@ def manuscript_preview(cycle_id: str = Path(min_length=1, max_length=128)):
         if not report:
             raise HTTPException(409, "연구 보고서를 저장한 뒤 원고 초안을 만들 수 있습니다.")
         plan_ref = artifacts.get("experiment_plan") or {}
-        row = con.execute("SELECT plan_json, plan_hash, locked FROM experiment_plans WHERE cycle_id=?",
-                          (cycle_id,)).fetchone()
+        row = research_cycles.experiment_plan_row(con, cycle_id)
         if (not row or not row["locked"] or row["plan_hash"] != plan_ref.get("plan_hash") or
                 research_experiments._sha256(row["plan_json"].encode("utf-8")) != row["plan_hash"]):
             raise HTTPException(409, "저장된 실험 계획을 확인할 수 없습니다.")
@@ -62,6 +100,13 @@ def manuscript_preview(cycle_id: str = Path(min_length=1, max_length=128)):
                if report_run else None)
         if report_run and run is None:
             raise HTTPException(409, "보고서가 참조한 실험을 다시 확인해야 합니다.")
+        comparison = report.get("comparison")
+        if comparison:
+            iterations = artifacts.get("experiment_iterations") or []
+            prior = iterations[-1] if iterations else {}
+            earlier = research_experiments.reportable_run(con, cycle_id, prior.get("plan_hash", ""), prior.get("run_id", ""))
+            if not earlier or not run or research_workflow._compare_runs(earlier, run) != comparison:
+                raise HTTPException(409, "이전 실험과의 비교를 다시 확인해야 합니다.")
         reproduction = state.get("track") == "reproduction"
         repeat = None
         if reproduction:
@@ -79,29 +124,70 @@ def manuscript_preview(cycle_id: str = Path(min_length=1, max_length=128)):
     method = f"Planned comparison. {_text(plan['baseline'])}\n\nPlanned data. {_text(plan['data'])}"
     result = "No experimental run was recorded.\n\n[Complete after recording experimental results.]"
     if run:
+        protocol = run.get("method_protocol")
+        if isinstance(protocol, dict):
+            split = protocol.get("split") if isinstance(protocol.get("split"), dict) else {}
+            per_seed = split.get("per_seed") if isinstance(split.get("per_seed"), list) else []
+            method_info = protocol.get("method") if isinstance(protocol.get("method"), dict) else {}
+            if protocol.get("kind") == "cpu_train_mean_v1":
+                method = "The locked CPU method predicts the mean of the training subset and evaluates test RMSE."
+            else:
+                method = "The locked CPU container method is identified by its code hash and image digest."
+            method += ("\n\nFor each fixed seed, Python shuffled zero-based row indices with its seeded random generator. "
+                       f"The first {per_seed[0]['train_count']} shuffled rows were used for training and the remaining "
+                       f"{per_seed[0]['test_count']} for testing. The cutoff is max(1, min(n - 1, int(0.8 * n))).") if per_seed else ""
+            method += f"\n\nExecution protocol SHA-256 {_text(protocol['execution_sha256'])}."
+            if method_info.get("baseline") == "train_mean":
+                method += f" Trusted baseline code SHA-256 {_text(method_info['code_sha256'])}."
+            elif isinstance(method_info.get("code_sha256"), str):
+                method += (f" Container code SHA-256 {_text(method_info['code_sha256'])}; "
+                           f"image digest {_text(method_info['image_digest'])}.")
+            if per_seed:
+                method += ("\n\n| Seed | Training row indices | Test row indices | Seed input SHA-256 |\n"
+                           "| --- | --- | --- | --- |\n")
+                method += "\n".join(
+                    f"| {item['seed']} | {', '.join(map(str, item['train_indices']))} | "
+                    f"{', '.join(map(str, item['test_indices']))} | {_text(item['data_sha256'])} |"
+                    for item in per_seed
+                )
         if run["status"] == "completed":
-            rmse = run["metrics"]["test_rmse"]
+            metric = run["evaluation"]["metric"]
+            value = run["metrics"][metric]
             threshold = run["evaluation"]["threshold"]
             outcome = "met" if run["evaluation"]["outcome"] == "within_threshold" else "exceeded"
             seeds = len(run["seed_results"])
             seed_label = "seed" if seeds == 1 else "seeds"
-            result = (f"The recorded mean test RMSE was {rmse} across {seeds} {seed_label}. "
+            metric_label = "test RMSE" if metric == "test_rmse" else _text(metric)
+            result = (f"The recorded mean {metric_label} was {value} across {seeds} {seed_label}. "
                       f"This {outcome} the prespecified threshold of {threshold}.")
+            if run["evaluation"].get("direction"):
+                result += (" The container reported the metric. Its evaluation implementation and data "
+                           "separation require independent review.")
+                result += "\n\n| Seed | Reported metric |\n| --- | --- |\n"
+                result += "\n".join(f"| {item['seed']} | {item['metric_value']} |"
+                                    for item in run["seed_results"])
         else:
-            result = f"The recorded run was {run['status']}. A test RMSE is unavailable."
+            label = "test RMSE" if run["evaluation"]["metric"] == "test_rmse" else "numeric result"
+            result = f"The recorded run was {run['status']}. A {label} is unavailable."
         result += f"\n\nExperiment run {_text(run['run_id'])}."
     if repeat:
-        execution = plan["execution"]
-        train_count, test_count = research_experiments._split_counts(execution["values"], execution["seeds"][0])
-        method += ("\n\nFor each fixed seed, Python shuffled zero-based row indices with "
-                   f"its seeded random generator. The first {train_count} shuffled rows were used for training "
-                   f"and the remaining {test_count} for testing. Two separate attempts used the same locked plan.")
+        method += "\n\nTwo separate attempts used the same locked plan and execution protocol."
         result += f" Repeat run {_text(repeat['run_id'])}.\n\n"
-        result += "| Seed | First test RMSE | Repeat test RMSE |\n| --- | --- | --- |\n"
+        result += "| Seed | First test RMSE | Repeat test RMSE | Seed input SHA-256 |\n| --- | --- | --- | --- |\n"
         result += "\n".join(
-            f"| {first['seed']} | {first['test_rmse']} | {second['test_rmse']} |"
+            f"| {first['seed']} | {first['test_rmse']} | {second['test_rmse']} | {_text(first['data_sha256'])} |"
             for first, second in zip(run["seed_results"], repeat["seed_results"])
         )
+
+    if comparison:
+        result += f"\n\nPrior experiment {_text(comparison['previous_run_id'])}. "
+        if comparison["status"] == "comparable":
+            metric_label = "test RMSE" if comparison["metric"] == "test_rmse" else _text(comparison["metric"])
+            result += f"The change in mean {metric_label} (current minus prior) was {comparison['delta']}."
+        elif comparison["status"] == "conditions_changed":
+            result += "The input data or seed conditions changed between these experiments."
+        else:
+            result += "At least one experiment has no completed measurement."
 
     sections = [
         f"# {_text(cycle['topic'])}",
@@ -117,3 +203,43 @@ def manuscript_preview(cycle_id: str = Path(min_length=1, max_length=128)):
         "## References and Page Evidence\n\n" + ("\n".join(references) if references else "[Verify and insert source references.]"),
     ]
     return {"cycle_id": cycle_id, "revision": state["revision"], "markdown": "\n\n".join(sections) + "\n"}
+
+
+@router.get("/api/research-cycles/{cycle_id}/manuscript/draft")
+def get_manuscript_draft(cycle_id: str = Path(min_length=1, max_length=128)):
+    with storage.transaction() as con:
+        research_workflow._cycle(con, cycle_id)
+        return _draft_response(_load_draft(con, cycle_id))
+
+
+@router.put("/api/research-cycles/{cycle_id}/manuscript/draft")
+def put_manuscript_draft(payload: ManuscriptDraftUpdate, cycle_id: str = Path(min_length=1, max_length=128)):
+    if len(payload.markdown.encode("utf-8")) > MAX_DRAFT_BYTES:
+        raise HTTPException(413, "The manuscript draft exceeds the 1 MiB storage limit.")
+
+    with storage.transaction() as con:
+        # Serialize the read/compare/write so simultaneous tabs cannot both
+        # accept the same expected revision.
+        con.execute("BEGIN IMMEDIATE")
+        research_workflow._cycle(con, cycle_id)
+        current = _load_draft(con, cycle_id)
+        current_revision = current["revision"] if current else 0
+        if payload.expected_revision != current_revision:
+            raise HTTPException(409, detail={
+                "message": "The manuscript draft changed in another tab. Review both copies before replacing the saved draft.",
+                "current_draft": current,
+            })
+        saved = {
+            "version": 1,
+            "markdown": payload.markdown,
+            "revision": current_revision + 1,
+            "source_revision": payload.source_revision,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        encoded = json.dumps(saved, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        con.execute(
+            "INSERT INTO settings(key,value) VALUES(?,?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (_draft_key(cycle_id), encoded),
+        )
+        return _draft_response({key: saved[key] for key in ("markdown", "revision", "source_revision", "updated_at")})

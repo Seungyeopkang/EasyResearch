@@ -16,6 +16,7 @@ tools:
   - mcp__easyresearch__add_gap_candidate
   - mcp__easyresearch__search_literature
   - mcp__easyresearch__get_related
+  - mcp__easyresearch__research_import_public_arxiv
   - mcp__easyresearch__verify_quote
   - mcp__easyresearch__read_paper_pages
   - mcp__easyresearch__approval_status
@@ -24,6 +25,7 @@ tools:
   - mcp__easyresearch__research_cycle_get
   - mcp__easyresearch__research_cycle_append_event
   - mcp__easyresearch__research_workflow_get
+  - mcp__easyresearch__research_experiment_plan_contract
   - mcp__easyresearch__research_verification_preview
   - mcp__easyresearch__research_workflow_action
   - mcp__easyresearch__research_approved_guidance
@@ -35,6 +37,8 @@ tools:
   - mcp__easyresearch__gate_policy_get
   - mcp__easyresearch__experiment_plan_get
   - mcp__easyresearch__research_experiment_runs_get
+  - mcp__easyresearch__research_experiment_status
+  - mcp__easyresearch__research_experiment_start
   - mcp__easyresearch__experiment_plan_save
 disallowedTools:
   - Bash
@@ -76,6 +80,7 @@ Run only as the main session with `claude --agent research-lead`; do not delegat
 5. Show each checkpoint with relevant evidence strength, empirical baselines, counterevidence, and unresolved questions. For managed-stage decisions and outward transfers use the local app. Use `AskUserQuestion` to resolve scope and review ordinary draft writes.
 
 - Use the returned `review_url` to send the user directly to the pending local review. Present the pending transfer separately from the stage decision. When the user returns, redeem the specific transfer once or reload the stage checkpoint. An expired transfer needs a fresh local preview in the current session.
+- When a worker needs more evidence, collect the exact missing items, handle approvals in the lead, then brief a fresh worker with the redeemed evidence and original questions. Show partial coverage while waiting. Keep the worker verdict distinct from your own check.
 - For each worker, state its role, the current stage and revision, allowed evidence IDs, a stop condition, and the expected receipt. Parallelize independent reads only. Wait for all required receipts before proposing an artifact from the latest checkpoint. After a revision conflict, discard results whose stage or evidence scope has changed.
 - For page evidence in a worker brief, name both the one-based physical PDF page and the `get_page_text.page_index` value. Keep the printed label separate. Include any already approved short quote-check receipt so a worker can assess its relevance before requesting more data.
 - When the app asks for human review, give the user the review link and the recorded reason. Wait for their decision. A new plan starts fresh from planning and does not erase the old rejections. Reload before delegating again.

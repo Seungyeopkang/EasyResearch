@@ -2,17 +2,19 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import math
 import re
 import secrets
 import time
+import copy
 from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Path
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, ValidationError, field_validator
 
-from . import research_approvals, research_cycles, research_literature, storage
+from . import research_approvals, research_cycles, research_literature, research_next_action, storage
 
 router = APIRouter()
 CHECKPOINT_KIND = "workflow_v1"
@@ -24,6 +26,8 @@ MAX_HYPOTHESES = 20
 MAX_REJECTIONS = 40
 MAX_EVALUATIONS = 20
 REPRODUCTION_ABS_TOLERANCE = 1e-12
+_SUMMARY_HASH_LABEL = re.compile(r"(?<![a-z0-9])(?:sha[\s_-]?256|hash)(?![a-z0-9])", re.IGNORECASE)
+_SUMMARY_HASH_FRAGMENT = re.compile(r"(?<![0-9a-f])[0-9a-f]{6,64}(?![0-9a-f])", re.IGNORECASE)
 STAGE_ORDER = (
     "planning", "literature_search", "close_reading", "hypothesis", "verification",
     "contribution", "experiment_plan", "report", "lessons",
@@ -99,6 +103,27 @@ class WorkflowReview(StrictModel):
         return value
 
 
+class WorkflowSteering(StrictModel):
+    operation_id: StrictStr = Field(min_length=1, max_length=128)
+    expected_revision: StrictInt = Field(ge=0)
+    instruction: StrictStr = Field(min_length=1, max_length=2000)
+    mode: Literal["future", "restart"] = "future"
+
+    @field_validator("operation_id")
+    @classmethod
+    def nonblank_operation_id(cls, value):
+        if not value.strip():
+            raise ValueError("operation_id cannot be blank")
+        return value.strip()
+
+    @field_validator("instruction")
+    @classmethod
+    def nonblank_instruction(cls, value):
+        if not value.strip():
+            raise ValueError("instruction cannot be blank")
+        return value.strip()
+
+
 class WorkflowVerificationPreview(StrictModel):
     expected_revision: StrictInt = Field(ge=0)
     artifact: dict[str, Any] = Field(default_factory=dict)
@@ -131,7 +156,27 @@ def _latest_state(con, cycle_id: str) -> Optional[dict]:
         "SELECT artifact_json FROM cycle_events WHERE cycle_id=? AND kind=? AND request_hash LIKE 'workflow_v1:%' ORDER BY revision DESC LIMIT 1",
         (cycle_id, CHECKPOINT_KIND),
     ).fetchone()
-    return _load(row["artifact_json"]) if row else None
+    if not row:
+        return None
+    state = _load(row["artifact_json"])
+    # Older checkpoints marked incomplete proof submissions as substantive rejections.
+    # Only remove that label when the event that created it records a submission diagnostic.
+    if (state.get("phase") not in {"completed", "cancelled"} and not state.get("verification_receipts_version")
+            and any(item.get("hypothesis_signature") for item in state.get("rejections", []))):
+        repairable = set()
+        for event in con.execute("SELECT artifact_json FROM cycle_events WHERE cycle_id=? AND kind=? "
+                                 "AND request_hash LIKE 'workflow_v1:%' ORDER BY revision",
+                                 (cycle_id, CHECKPOINT_KIND)):
+            snapshot = _load(event["artifact_json"])
+            result = snapshot.get("last_result") or {}
+            if (result.get("verification_issues") and result.get("reason_codes", [None])[0] in {"A1", "A3"}
+                    and snapshot.get("rejections")):
+                repairable.add(snapshot["rejections"][-1]["signature"])
+        for rejection in state["rejections"]:
+            if rejection["signature"] in repairable:
+                rejection.pop("hypothesis_signature", None)
+        state["verification_receipts_version"] = 1
+    return state
 
 
 def _managed(con, cycle_id: str) -> bool:
@@ -141,8 +186,201 @@ def _managed(con, cycle_id: str) -> bool:
     ).fetchone() is not None
 
 
-def _reply(cycle, state: Optional[dict]) -> dict:
-    return {"cycle": _cycle_view(cycle), "state": state}
+def _reply(con, cycle, state: Optional[dict]) -> dict:
+    state_view = copy.deepcopy(state) if isinstance(state, dict) else state
+    artifacts = state_view.get("artifacts") if isinstance(state_view, dict) else None
+    report = artifacts.get("report") if isinstance(artifacts, dict) else None
+    if isinstance(report, dict):
+        from . import research_experiments
+        for key in ("run", "repeat_run"):
+            reference = report.get(key)
+            if not isinstance(reference, dict):
+                continue
+            reference.pop("method_protocol", None)
+            run_id, plan_hash = reference.get("run_id"), reference.get("plan_hash")
+            if not isinstance(run_id, str) or not isinstance(plan_hash, str):
+                continue
+            validated = research_experiments.reportable_run(con, cycle["id"], plan_hash, run_id)
+            if validated is not None and isinstance(validated.get("method_protocol"), dict):
+                # Enrich only the response copy. Durable checkpoints and their
+                # hashes remain exactly as originally recorded.
+                reference["method_protocol"] = validated["method_protocol"]
+                reference["seed_results"] = validated["seed_results"]
+    return {"cycle": _cycle_view(cycle), "state": state_view,
+            "next_action": research_next_action.describe(con, cycle, state)}
+
+
+_PLAN_FIELDS = frozenset(("hypothesis", "baseline", "metrics", "data", "expected_results",
+                          "failure_criteria", "execution"))
+_EXECUTION_FIELDS = frozenset(("kind", "values", "seeds", "max_test_rmse", "code",
+                               "image_digest", "timeout_seconds"))
+_EXECUTION_KINDS = frozenset(("cpu_train_mean_v1", "cpu_docker_predictions_v1"))
+_PLAN_ISSUE_MESSAGES = {
+    "missing": "This field is required.",
+    "extra_forbidden": "This field is not allowed by the experiment plan contract.",
+    "string_type": "Expected a string.",
+    "string_too_short": "The value is shorter than the allowed minimum.",
+    "string_too_long": "The value exceeds the allowed maximum length.",
+    "list_type": "Expected a list.",
+    "too_short": "The list has fewer items than the allowed minimum.",
+    "too_long": "The list has more items than the allowed maximum.",
+    "float_type": "Expected a number.",
+    "int_type": "Expected an integer.",
+    "literal_error": "Choose one of the allowed values.",
+    "union_tag_invalid": "Choose a supported execution kind.",
+    "union_tag_not_found": "Execution requires a kind.",
+    "value_error": "The value does not satisfy the server's field constraints.",
+    "experiment_plan_invalid": "The plan does not satisfy the server's experiment plan contract.",
+    "verified_claim_mismatch": "Use the exact twice-verified claim for this field.",
+    "execution_requires_metric": "Include the execution's metric in the plan metrics.",
+    "execution_requires_verified_rmse": "Execution requires a verified test_rmse hypothesis and the same threshold.",
+    "execution_requires_verified_metric": "Match the locked metric name and threshold to the verified hypothesis.",
+    "verified_execution_mismatch": "Omit execution or use the exact verified reproduction execution.",
+    "plan_too_large": "The complete plan exceeds the server's UTF-8 byte limit.",
+}
+
+
+def _plan_issue_path(location, code: str) -> list[str | int]:
+    path: list[str | int] = ["plan"]
+    parts = list(location)[:8] if isinstance(location, (tuple, list)) else []
+    for part in parts:
+        if part == "plan":
+            continue
+        if type(part) is int and 0 <= part <= 512:
+            path.append(part)
+        elif isinstance(part, str) and (
+                part in _PLAN_FIELDS or part in _EXECUTION_FIELDS or part in _EXECUTION_KINDS):
+            path.append(part)
+        elif code == "extra_forbidden":
+            if not path or path[-1] != "additional_property":
+                path.append("additional_property")
+        elif not path or path[-1] != "value":
+            path.append("value")
+    return path
+
+
+def _experiment_plan_error(issues: list[dict]) -> HTTPException:
+    safe_issues = []
+    for issue in issues[:32]:
+        code = issue.get("code") if isinstance(issue, dict) else None
+        if not isinstance(code, str) or code not in _PLAN_ISSUE_MESSAGES:
+            code = "experiment_plan_invalid"
+        location = issue.get("path", []) if isinstance(issue, dict) else []
+        safe_issues.append({
+            "path": _plan_issue_path(location, code),
+            "code": code,
+            "message": _PLAN_ISSUE_MESSAGES[code],
+        })
+    if not safe_issues:
+        safe_issues = [{"path": ["plan"], "code": "experiment_plan_invalid",
+                        "message": _PLAN_ISSUE_MESSAGES["experiment_plan_invalid"]}]
+    return HTTPException(422, detail={"code": "experiment_plan_invalid", "issues": safe_issues})
+
+
+def _plan_field_error(field: str, code: str) -> HTTPException:
+    return _experiment_plan_error([{"path": [field] if field else [], "code": code}])
+
+
+def _experiment_plan_contract() -> dict:
+    from . import research_automation
+
+    plan_schema = research_cycles.ExperimentPlan.model_json_schema(mode="validation")
+    required_plan_fields = [f"plan.{field}" for field in plan_schema.get("required", [])]
+    return {
+        "plan_schema": plan_schema,
+        "plan_max_bytes": research_cycles.MAX_PLAN_BYTES,
+        "local_training_runtime": research_automation.local_runtime(),
+        "training_protocol": {
+            "kind": "cpu_docker_metric_v1",
+            "stdin": {"data": "The complete object from execution.data.", "seed": "One integer from execution.seeds."},
+            "stdout": {"metrics": {"<metric_name>": "A finite JSON number under execution.metric_name."}},
+            "stdout_example": {"metrics": {"accuracy": 0.75}},
+            "stdout_rule": "Write exactly one JSON object to stdout. Its only top-level key must be metrics. The app records each seed's metric and computes their arithmetic mean.",
+            "evaluation": "The Python program supplies the metric. Keep held-out examples out of training and document the evaluation.",
+            "isolation": {"network": "none", "host_mounts": False, "cpus": 2, "memory_mib": 1024,
+                          "max_seed_seconds": 180},
+        },
+        "workflow_action_schema": WorkflowAction.model_json_schema(mode="validation"),
+        "submission": {
+            "mcp_tool": "research_workflow_action",
+            "required_arguments": ["cycle_id", "action", "operation_id", "expected_revision", "artifact"],
+            "action": "submit",
+            "artifact": {"plan": "An object that matches plan_schema."},
+            "operation_id": "A unique nonblank string of at most 128 characters.",
+            "expected_revision": "The current revision from the approved workflow checkpoint or latest action receipt.",
+        },
+        "plan_fields_by_track": {
+            "academic": {"required": required_plan_fields, "optional": ["plan.execution"]},
+            "reproduction": {
+                "required": [field for field in required_plan_fields if field != "plan.hypothesis"],
+                "server_supplied": ["plan.hypothesis", "plan.execution"],
+            },
+        },
+        "track_rules": {
+            "academic": [
+                {"field": "plan.hypothesis", "rule": "Use the exact twice-verified claim verbatim; this contract does not disclose it."},
+                {"field": "plan.execution", "rule": "Use the verified metric and numeric threshold. The plan metrics must include that metric."},
+            ],
+            "reproduction": [
+                {"field": "plan.hypothesis", "rule": "Omit this field; the server copies the exact verified reproduction claim."},
+                {"field": "plan.execution", "rule": "Omit this field; the server copies the exact verified CPU execution values and threshold."},
+                {"field": "plan.metrics", "rule": "Include test_rmse. Predeclare two separate runs from this same saved plan in failure_criteria."},
+            ],
+        },
+        "reproduction_method": {
+            "source": "The typed plan.execution saved by the server.",
+            "approval_artifact_field": "method_protocol",
+            "locked_plan_response_field": "method_protocol",
+            "experiment_runs_response_field": "runs[].method_protocol",
+            "input_values_included": False,
+            "kind": "cpu_train_mean_v1",
+            "metric": "test_rmse",
+            "split": {
+                "generator": "Python random.Random(seed).shuffle",
+                "input_order": "0-based",
+                "train_indices": "indices[:cutoff]",
+                "test_indices": "indices[cutoff:]",
+                "cutoff": "max(1, min(n - 1, int(0.8 * n)))",
+                "per_seed_fields": ["seed", "train_indices", "test_indices", "train_count", "test_count", "data_sha256"],
+            },
+            "aggregation": "arithmetic_mean_test_rmse",
+            "threshold_comparison": "mean_test_rmse <= threshold",
+            "required_completed_runs": 2,
+            "narrative_rule": "Do not use plan.data prose to define the split; the server-generated method_protocol is authoritative.",
+        },
+        "lock": {"requires_local_approval": True},
+        "academic_iteration": {
+            "report_field": "next_experiment", "max_revisions": 2,
+            "rule": "Include the failure analysis and proposed change for a failed, interrupted or over-threshold run. "
+                    "Submit a changed execution for the verified claim and threshold. Each revision needs local approval.",
+            "withdraw_before_lock": {"return_to_report": True},
+        },
+    }
+
+
+def _verification_submission_schema(track: str) -> dict:
+    required_criteria = [f"R{i}" for i in range(1, 4)] if track == "reproduction" else [f"C{i}" for i in range(1, 8)]
+    schema = {
+        "required_fields": ["hypothesis_id", "evaluation_id", "verdict", "threshold", "criteria"],
+        "verdict_values": ["pass", "revise", "reject"],
+        "criterion_item": {
+            "required_fields": ["id", "verdict", "evidence_ids"],
+            "id_values": required_criteria,
+            "verdict_values": ["pass", "revise", "reject"],
+            "evidence_ids_min_items": 1,
+        },
+        "pass_fields": ["verifier_run_id", "verifier_receipt"],
+        "revision_fields": ["reason_code"],
+    }
+    if track == "reproduction":
+        schema["pass_evidence_rules"] = {
+            "R1": "Use a cited accepted full-text source ID.",
+            "R2": "Use the reproduction protocol evidence_id.",
+            "R3": "Use the reproduction protocol evidence_id.",
+        }
+    else:
+        schema["academic_pass_fields"] = ["nearest_prior_works", "counter_search_queries"]
+    return schema
 
 
 def _set_phase(state: dict, phase: str) -> None:
@@ -174,13 +412,15 @@ def _finite_number(value: Any) -> bool:
 
 
 def _failure(state: dict, code: str, message: str, route: str, attempt: Any = None,
-             hypothesis_id: Optional[str] = None, note: Optional[str] = None) -> dict:
+             hypothesis_id: Optional[str] = None, note: Optional[str] = None,
+             *, reject_subject: bool = True) -> dict:
     if hypothesis_id is None:
         hypothesis_id = state.get("candidate_hypothesis_id")
     if isinstance(attempt, dict):
-        attempt = {key: value for key, value in attempt.items() if key not in {"evaluation_id", "operation_id", "owner"}}
+        attempt = {key: value for key, value in attempt.items()
+                   if key not in {"evaluation_id", "operation_id", "owner", "verifier_run_id", "verifier_receipt"}}
     subject_signature = None
-    if hypothesis_id:
+    if hypothesis_id and reject_subject:
         subject = next((item for item in state["artifacts"].get("hypotheses", [])
                         if item.get("hypothesis_id") == hypothesis_id), None)
         if subject is not None:
@@ -259,9 +499,10 @@ def _snapshot_policy(con) -> dict:
 
 def _new_state(policy: dict, cycle_id: str, project_id: Optional[str], track: str = "academic") -> dict:
     return {
-        "version": 1, "cycle_id": cycle_id, "project_id": project_id, "track": track,
+        "version": 1, "verification_receipts_version": 1, "cycle_id": cycle_id, "project_id": project_id, "track": track,
         "status": "ready", "phase": "ready", "revision": 0,
         "stage": "planning", "policy": policy, "pending": None,
+        "operator_instructions": [],
         "artifacts": {"queries": [], "counter_search_queries": [], "searches": [], "citations": [], "hypotheses": [],
                       "evaluations": [], "contribution": None, "experiment_plan": None,
                       "report": None, "lesson": None},
@@ -295,18 +536,20 @@ def _compact_hypothesis(item: dict) -> Optional[dict]:
         return None
     hid, claim, evidence, metric, threshold = (item.get("hypothesis_id"), item.get("claim"),
                                                item.get("evidence_ids"), item.get("metric"), item.get("threshold"))
-    if (not isinstance(hid, str) or not hid.strip() or len(hid) > 128
+    direction = item.get("metric_direction")
+    if (direction not in (None, "lower_is_better", "higher_is_better")
+            or not isinstance(hid, str) or not hid.strip() or len(hid) > 128
             or not isinstance(claim, str) or not claim.strip() or len(claim) > 2000
             or not isinstance(metric, str) or not metric.strip() or len(metric) > 500
             or not isinstance(evidence, list) or len(evidence) > 100
             or any(not isinstance(value, str) or not value.strip() for value in evidence)):
         return None
     evidence_ids = list(dict.fromkeys(value.strip() for value in evidence))
-    if not _finite_number(threshold):
-        return {"hypothesis_id": hid.strip(), "claim": claim.strip(), "evidence_ids": evidence_ids,
-                "metric": metric.strip(), "threshold": None}
-    return {"hypothesis_id": hid.strip(), "claim": claim.strip(), "evidence_ids": evidence_ids,
-            "metric": metric.strip(), "threshold": float(threshold)}
+    result = {"hypothesis_id": hid.strip(), "claim": claim.strip(), "evidence_ids": evidence_ids,
+              "metric": metric.strip(), "threshold": float(threshold) if _finite_number(threshold) else None}
+    if direction is not None:
+        result["metric_direction"] = direction
+    return result
 
 
 def _hypothesis_signature(state: dict, hypothesis: dict) -> str:
@@ -318,6 +561,8 @@ def _hypothesis_signature(state: dict, hypothesis: dict) -> str:
     payload = {"hypothesis": {key: hypothesis.get(key) for key in
                                ("hypothesis_id", "claim", "evidence_ids", "metric", "threshold")},
                "verified_citations": used_citations}
+    if "metric_direction" in hypothesis:
+        payload["hypothesis"]["metric_direction"] = hypothesis["metric_direction"]
     # Keep the historical academic signature byte-for-byte stable. Reproduction
     # signatures also bind the complete typed execution snapshot.
     if "execution" in hypothesis:
@@ -345,30 +590,12 @@ def _reproduction_protocol(execution: Any) -> Optional[dict]:
     if saved.get("kind") != "cpu_train_mean_v1":
         return None
     from . import research_experiments
-
-    split = []
-    for seed in saved["seeds"]:
-        train_count, test_count = research_experiments._split_counts(saved["values"], seed)
-        split.append({"seed": seed, "train_count": train_count, "test_count": test_count})
+    protocol = research_experiments.execution_method_protocol(saved)
+    if protocol is None:
+        return None
     return {
+        **protocol,
         "evidence_id": _reproduction_protocol_id(saved),
-        "execution_sha256": _digest(saved),
-        "kind": saved["kind"],
-        "metric": "test_rmse",
-        "threshold": saved["max_test_rmse"],
-        "value_count": len(saved["values"]),
-        "seeds": saved["seeds"],
-        "baseline_code_sha256": research_experiments._TRUSTED_CODE_SHA256,
-        "split": {
-            "generator": "Python random.Random(seed).shuffle",
-            "input_order": "0-based",
-            "train_indices": "indices[:cutoff]",
-            "test_indices": "indices[cutoff:]",
-            "cutoff": "max(1, min(n - 1, int(0.8 * n)))",
-            "per_seed": split,
-        },
-        "aggregation": "arithmetic_mean_test_rmse",
-        "threshold_comparison": "mean_test_rmse <= threshold",
         "repeatability_absolute_tolerance": REPRODUCTION_ABS_TOLERANCE,
         "required_completed_runs": 2,
     }
@@ -396,6 +623,9 @@ def _reproduction_pair_matches(first: Any, repeat: Any) -> bool:
         if (first.get(key) != repeat.get(key)
                 or (key in first and not isinstance(first.get(key), str))):
             return False
+    if (not isinstance(first.get("method_protocol"), dict)
+            or first.get("method_protocol") != repeat.get("method_protocol")):
+        return False
     first_eval, repeat_eval = first.get("evaluation"), repeat.get("evaluation")
     if not isinstance(first_eval, dict) or not isinstance(repeat_eval, dict):
         return False
@@ -420,11 +650,72 @@ def _reproduction_pair_matches(first: Any, repeat: Any) -> bool:
         if (not isinstance(left, dict) or not isinstance(right, dict)
                 or left.get("seed") != right.get("seed")
                 or not isinstance(left.get("seed"), int) or isinstance(left.get("seed"), bool)
+                or left.get("data_sha256") != right.get("data_sha256")
+                or not isinstance(left.get("data_sha256"), str)
+                or not re.fullmatch(r"[0-9a-f]{64}", left["data_sha256"])
+                or left.get("train_count") != right.get("train_count")
+                or left.get("test_count") != right.get("test_count")
                 or not _finite_number(left.get("test_rmse"))
                 or not _finite_number(right.get("test_rmse"))
                 or abs(float(left["test_rmse"]) - float(right["test_rmse"])) > REPRODUCTION_ABS_TOLERANCE):
             return False
     return True
+
+
+def _receipt_hash_values(*receipts: Any) -> set[str]:
+    hashes: set[str] = set()
+
+    def collect(value: Any) -> None:
+        if isinstance(value, dict):
+            for key, item in value.items():
+                normalized_key = key.casefold()
+                if isinstance(item, str) and (
+                        "hash" in normalized_key or normalized_key.endswith(("_sha256", "_digest"))):
+                    match = re.search(r"[0-9a-f]{64}", item, re.IGNORECASE)
+                    if match:
+                        hashes.add(match.group(0).casefold())
+                else:
+                    collect(item)
+        elif isinstance(value, list):
+            for item in value:
+                collect(item)
+
+    for receipt in receipts:
+        collect(receipt)
+    return hashes
+
+
+def _validate_report_summary_hashes(summary: str, *receipts: Any) -> None:
+    known_hashes = _receipt_hash_values(*receipts)
+    fragments: list[str] = []
+    for label in _SUMMARY_HASH_LABEL.finditer(summary):
+        tail = summary[label.end():]
+        sentence_end = re.search(r"(?<!\.)[.!?](?!\.)(?:\s|$)|\n", tail)
+        clause = tail[:sentence_end.start()] if sentence_end else tail
+        uuid_spans = [(match.start(), match.end()) for match in re.finditer(
+            r"(?i)(?<![0-9a-f])[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![0-9a-f])", clause)]
+        for match in _SUMMARY_HASH_FRAGMENT.finditer(clause):
+            fragment = match.group(0)
+            if any(start <= match.start() and match.end() <= end for start, end in uuid_spans):
+                continue
+            has_digit = any(char.isdigit() for char in fragment)
+            has_letter = any(char in "abcdefABCDEF" for char in fragment)
+            if len(fragment) == 64 or (has_digit and has_letter) or (len(fragment) >= 8 and has_letter):
+                fragments.append(fragment)
+    for claim in fragments:
+        normalized = claim.casefold()
+        if not any(value.startswith(normalized) or value.endswith(normalized) for value in known_hashes):
+            raise HTTPException(
+                422,
+                detail={
+                    "code": "report_hash_claim_mismatch",
+                    "issues": [{
+                        "path": ["summary"],
+                        "code": "unverified_hash_fragment",
+                        "message": "Remove this hash claim or copy the digest from a validated experiment run receipt.",
+                    }],
+                },
+            )
 
 
 def _gate_enabled(state: dict, gate: str) -> bool:
@@ -634,6 +925,10 @@ def _verification_diagnostics(state: dict, artifact: Any, owner: Optional[str] =
     if signature and any(item.get("hypothesis_signature") == signature for item in state.get("rejections", [])):
         issues.append(_verification_issue("previously_rejected_hypothesis", "This hypothesis signature was rejected previously."))
 
+    if verdict == "pass" and not issues:
+        proof_issue = _verifier_receipt_issue(state, artifact, owner)
+        if proof_issue:
+            issues.append(proof_issue)
     # Keep one diagnostic per axis and problem even for oversized evidence lists.
     issues = list({(issue.get("criterion_id"), issue["code"]): issue for issue in issues}.values())
     return {"track": track, "required_criteria": required,
@@ -641,6 +936,21 @@ def _verification_diagnostics(state: dict, artifact: Any, owner: Optional[str] =
             "rules": _verification_rules(track), "protocol": protocol,
             "issues": issues, "criteria_by_id": by_criterion, "fresh_counter": fresh_counter,
             "accepted_counter": accepted_counter, "nearest": prior}
+
+
+def _verifier_receipt_issue(state, artifact, owner):
+    run_id = artifact.get("verifier_run_id")
+    receipt = artifact.get("verifier_receipt")
+    if not isinstance(run_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", run_id):
+        return _verification_issue("verifier_run_required", "Use the receipt from a completed verifier invocation.")
+    if any(e.get("verifier_run_id") == run_id for e in state["artifacts"]["evaluations"]):
+        return _verification_issue("verifier_run_reused", "Request a fresh independent verifier invocation.")
+    content = _canonical(["easyresearch-verifier-v1", state["cycle_id"], state["revision"], run_id])
+    if (not owner or not isinstance(receipt, str) or not re.fullmatch(r"[0-9a-f]{64}", receipt)
+            or not hmac.compare_digest(receipt, hmac.new(owner.encode("ascii"), content.encode("utf-8"),
+                                                        hashlib.sha256).hexdigest())):
+        return _verification_issue("verifier_receipt_invalid", "Use the verifier receipt for this cycle and revision.")
+    return None
 
 
 def _commit_searches(state: dict, proofs: list[dict], stage: str) -> None:
@@ -852,6 +1162,15 @@ def _submit(state: dict, artifact: dict, owner: Optional[str], con) -> dict:
             _set_phase(state, "ready")
 
     elif stage == "experiment_plan":
+        if artifact == {"return_to_report": True}:
+            attempts = state["artifacts"].get("experiment_iterations") or []
+            current_ref = state["artifacts"].get("experiment_plan") or {}
+            if not attempts or attempts[-1]["plan_hash"] != current_ref.get("plan_hash"):
+                raise HTTPException(409, "There is no unfinished redesign to withdraw.")
+            attempts.pop()
+            state["stage"] = "report"
+            state["last_result"] = {"verdict": "report_previous_run"}
+            return state
         raw = artifact.get("plan", artifact)
         current = next((item for item in state["artifacts"]["hypotheses"]
                         if item["hypothesis_id"] == state.get("verified_hypothesis_id")), None)
@@ -860,29 +1179,70 @@ def _submit(state: dict, artifact: dict, owner: Optional[str], con) -> dict:
         reproduction = state.get("track", "academic") == "reproduction"
         if reproduction and isinstance(raw, dict):
             raw = {"hypothesis": current["claim"], "execution": current.get("execution"), **raw}
+        if isinstance(raw, dict) and isinstance(raw.get("execution"), dict) and isinstance(raw.get("metrics"), list):
+            candidate_execution = raw["execution"]
+            candidate_metric = (candidate_execution.get("metric_name")
+                                if candidate_execution.get("kind") == "cpu_docker_metric_v1" else "test_rmse")
+            if isinstance(candidate_metric, str) and candidate_metric not in raw["metrics"]:
+                raise _plan_field_error("metrics", "execution_requires_metric")
         try:
             plan = research_cycles.ExperimentPlan.model_validate(raw)
-        except Exception as exc:
-            raise HTTPException(422, "experiment_plan must match the typed M2 ExperimentPlan shape.") from exc
+        except ValidationError as exc:
+            raise _experiment_plan_error([
+                {"path": error.get("loc", ()), "code": error.get("type", "experiment_plan_invalid")}
+                for error in exc.errors(include_input=False, include_context=False, include_url=False)
+            ]) from None
+        except (TypeError, ValueError):
+            raise _plan_field_error("", "experiment_plan_invalid") from None
         plan_data = plan.model_dump(mode="json", exclude_none=True)
-        research_cycles._check_json_size(plan_data, research_cycles.MAX_PLAN_BYTES, "plan")
+        try:
+            research_cycles._check_json_size(plan_data, research_cycles.MAX_PLAN_BYTES, "plan")
+        except ValueError:
+            raise _plan_field_error("", "plan_too_large") from None
         if plan_data["hypothesis"].strip() != current["claim"]:
-            if reproduction:
-                raise HTTPException(422, "Omit hypothesis or use the exact verified reproduction claim.")
+            if reproduction or state["artifacts"].get("experiment_iterations"):
+                raise _plan_field_error("hypothesis", "verified_claim_mismatch")
             _failure(state, "A5", "The experiment plan hypothesis must preserve the twice-verified hypothesis claim.", "hypothesis", artifact, current["hypothesis_id"])
             return state
         execution = plan_data.get("execution")
-        if (execution is not None
-                and (current["metric"] != "test_rmse"
-                     or not _same_number(execution.get("max_test_rmse"), current["threshold"]))):
-            raise HTTPException(422, "Execution requires a verified test_rmse hypothesis with the same numeric threshold.")
+        if execution is not None:
+            generic = execution.get("kind") == "cpu_docker_metric_v1"
+            metric = execution.get("metric_name") if generic else "test_rmse"
+            threshold = execution.get("metric_threshold" if generic else "max_test_rmse")
+            if (current["metric"] != metric or not _same_number(threshold, current["threshold"])
+                    or (generic and current.get("metric_direction") != execution.get("metric_direction"))
+                    or (not generic and current.get("metric_direction") == "higher_is_better")):
+                error = "execution_requires_verified_metric" if generic else "execution_requires_verified_rmse"
+                raise _plan_field_error("execution", error)
         if reproduction:
             expected_execution = current.get("execution")
             if (not isinstance(expected_execution, dict) or not isinstance(execution, dict)
                     or execution.get("kind") != "cpu_train_mean_v1"
                     or _canonical(execution) != _canonical(expected_execution)):
-                raise HTTPException(422, "Omit execution or use the exact verified reproduction execution.")
+                raise _plan_field_error("execution", "verified_execution_mismatch")
         gate_artifact = {"plan": plan_data, "plan_hash": _digest(plan_data)}
+        if execution is not None:
+            from . import research_experiments
+            method_protocol = (
+                _reproduction_protocol(execution) if state.get("track", "academic") == "reproduction"
+                else research_experiments.execution_method_protocol(execution)
+            )
+            if method_protocol is None:
+                raise _plan_field_error("execution", "experiment_plan_invalid")
+            # Approval binds to this server-derived view, while plan_hash remains
+            # the digest of the user-facing, typed plan alone.
+            gate_artifact["method_protocol"] = method_protocol
+        iterations = state["artifacts"].get("experiment_iterations", [])
+        if iterations:
+            prior = iterations[-1]
+            previous = research_cycles.experiment_plan_row(con, state["cycle_id"])
+            if not previous or previous["plan_hash"] != prior["plan_hash"]:
+                raise HTTPException(409, "Reload the prior locked plan before revising it.")
+            if not execution or execution == json.loads(previous["plan_json"]).get("execution"):
+                raise HTTPException(422, "A revised plan requires a changed executable method or protocol.")
+            if research_cycles.experiment_plan_row(con, state["cycle_id"], gate_artifact["plan_hash"]):
+                raise HTTPException(409, "This plan has already been approved in this cycle.")
+            gate_artifact["previous_run"] = prior
         # The experiment plan lock is mandatory regardless of the saved policy.
         _pending(state, "experiment_plan_lock", gate_artifact, {"stage": "report", "lock_experiment_plan": True})
 
@@ -893,8 +1253,7 @@ def _submit(state: dict, artifact: dict, owner: Optional[str], con) -> dict:
         report = {"summary": summary.strip()}
         plan_ref = state["artifacts"].get("experiment_plan")
         if isinstance(plan_ref, dict) and plan_ref.get("plan_hash"):
-            plan_row = con.execute("SELECT plan_json,plan_hash,locked FROM experiment_plans WHERE cycle_id=?",
-                                   (state["cycle_id"],)).fetchone()
+            plan_row = research_cycles.experiment_plan_row(con, state["cycle_id"])
             if (plan_row is None or not plan_row["locked"]
                     or plan_row["plan_hash"] != plan_ref["plan_hash"]):
                 raise HTTPException(409, "The locked workflow experiment plan changed; reload the workflow.")
@@ -915,7 +1274,7 @@ def _submit(state: dict, artifact: dict, owner: Optional[str], con) -> dict:
                 from . import research_experiments
                 receipt_keys = ("run_id", "plan_id", "plan_hash", "status", "metrics", "evaluation",
                                 "seed_results", "code_sha256", "data_sha256", "image_digest", "runner_sha256",
-                                "started_at", "finished_at", "reason")
+                                "method_protocol", "started_at", "finished_at", "reason")
                 if state.get("track", "academic") == "reproduction":
                     repeat_run_id = artifact.get("repeat_run_id")
                     if (not isinstance(repeat_run_id, str) or not repeat_run_id.strip()
@@ -932,6 +1291,7 @@ def _submit(state: dict, artifact: dict, owner: Optional[str], con) -> dict:
                         raise HTTPException(409, "Both reproduction runs must be completed reportable runs for the locked plan.")
                     if not _reproduction_pair_matches(run, repeat_run):
                         raise HTTPException(409, "The two completed runs do not reproduce the same protocol results.")
+                    _validate_report_summary_hashes(summary, run, repeat_run)
                     report["run"] = {key: run[key] for key in receipt_keys if key in run}
                     report["repeat_run"] = {key: repeat_run[key] for key in receipt_keys if key in repeat_run}
                 else:
@@ -939,9 +1299,41 @@ def _submit(state: dict, artifact: dict, owner: Optional[str], con) -> dict:
                         con, state["cycle_id"], plan_ref["plan_hash"], run_id.strip())
                     if run is None or run.get("status") not in {"completed", "failed", "interrupted"}:
                         raise HTTPException(409, "The referenced experiment run is not a reportable terminal run for this plan.")
+                    _validate_report_summary_hashes(summary, run)
                     report["run"] = {key: run[key] for key in receipt_keys if key in run}
         if state.get("track", "academic") == "reproduction" and "repeat_run" not in report:
             raise HTTPException(409, "A reproduction report requires two completed runs from a locked CPU plan.")
+        if "next_experiment" in artifact:
+            from . import research_experiments
+            run = report.get("run") or {}
+            analysis = artifact["next_experiment"]
+            history = state["artifacts"].setdefault("experiment_iterations", [])
+            if (state.get("track", "academic") != "academic" or not run
+                    or (run["status"] == "completed" and run["evaluation"]["outcome"] != "exceeds_threshold")):
+                raise HTTPException(409, "Replanning requires a failed, interrupted or over-threshold academic run.")
+            if len(history) >= research_experiments.MAX_PLAN_VERSIONS - 1:
+                raise HTTPException(409, "Experiment iteration budget exhausted; report the recorded results.")
+            if not isinstance(analysis, str) or not analysis.strip() or len(analysis) > 1200:
+                raise HTTPException(422, "next_experiment must describe the failure and proposed change in 1–1200 characters.")
+            ledger = research_experiments._load_ledger(con, state["cycle_id"])
+            if any(item.get("status") == "running" for item in ledger["runs"]):
+                raise HTTPException(409, "Refresh the experiment ledger and wait for active runs before replanning.")
+            metric = run["evaluation"]["metric"]
+            measurement = ({"test_rmse": run["metrics"].get(metric)} if metric == "test_rmse"
+                           else {"metric": metric, "metric_value": run["metrics"].get(metric)})
+            history.append({"plan_hash": run["plan_hash"], "run_id": run["run_id"], "status": run["status"],
+                            "outcome": run["evaluation"]["outcome"], "reason": run.get("reason"),
+                            **measurement, "analysis": analysis.strip()})
+            state["stage"] = "experiment_plan"
+            state["last_result"] = {"verdict": "replan", "previous_run_id": run["run_id"], "summary": report["summary"]}
+            return state
+        history = state["artifacts"].get("experiment_iterations")
+        if history and report.get("run"):
+            prior = history[-1]
+            previous = research_experiments.reportable_run(con, state["cycle_id"], prior["plan_hash"], prior["run_id"])
+            if previous is None:
+                raise HTTPException(409, "The previous experiment receipt could not be validated.")
+            report["comparison"] = _compare_runs(previous, report["run"])
         state["artifacts"]["report"] = report
         state["stage"] = "lessons"
         state["last_result"] = {"verdict": "pass"}
@@ -966,6 +1358,22 @@ def _submit(state: dict, artifact: dict, owner: Optional[str], con) -> dict:
         raise HTTPException(409, "No submissions are accepted at this workflow stage.")
 
     return state
+
+
+def _compare_runs(previous, current):
+    comparison = {"previous_run_id": previous["run_id"], "current_run_id": current["run_id"]}
+    metric = current["evaluation"]["metric"]
+    if previous["status"] != "completed" or current["status"] != "completed":
+        comparison["status"] = "measurement_missing"
+    elif (previous["evaluation"]["metric"] != metric or
+          previous["evaluation"].get("direction") != current["evaluation"].get("direction") or
+          previous["data_sha256"] != current["data_sha256"] or
+          {item["seed"] for item in previous["seed_results"]} != {item["seed"] for item in current["seed_results"]}):
+        comparison["status"] = "conditions_changed"
+    else:
+        comparison.update(status="comparable", metric=metric,
+                          delta=current["metrics"][metric] - previous["metrics"][metric])
+    return comparison
 
 
 def _verify(state: dict, artifact: dict, owner: Optional[str], con) -> dict:
@@ -1033,10 +1441,12 @@ def _verify(state: dict, artifact: dict, owner: Optional[str], con) -> dict:
     codes = {issue["code"] for issue in issues}
 
     def fail_with_issues(code, message, route):
-        _failure(state, code, message, route, artifact, hypothesis_id)
+        _failure(state, code, message, route, artifact, hypothesis_id, reject_subject=False)
         state["last_result"]["verification_issues"] = issues
         return state
 
+    if codes.intersection({"verifier_run_required", "verifier_run_reused", "verifier_receipt_invalid"}):
+        raise HTTPException(422, issues[0]["message"])
     if "counter_search_required" in codes:
         return fail_with_issues("A3", "At least one executed counter-search query planned for this evaluation is required.",
                                 "verification")
@@ -1082,12 +1492,14 @@ def _verify(state: dict, artifact: dict, owner: Optional[str], con) -> dict:
         compact_eval.update({"nearest_prior_works": diagnostics["nearest"],
                              "counter_search_queries": [item["query"] for item in accepted_counter],
                              "counter_search_request_ids": [item["request_id"] for item in accepted_counter]})
+    compact_eval["verifier_run_id"] = artifact["verifier_run_id"]
     state["artifacts"]["evaluations"].append(compact_eval)
     if len(state["artifacts"]["evaluations"]) > MAX_EVALUATIONS:
         del state["artifacts"]["evaluations"][:-MAX_EVALUATIONS]
 
     if verdict == "pass":
-        if prior_evaluations and prior_evaluations[-1]["verdict"] == "pass":
+        if (prior_evaluations and prior_evaluations[-1]["verdict"] == "pass"
+                and prior_evaluations[-1].get("verifier_run_id")):
             state["last_result"] = {"verdict": "pass", "consistent_checks": 2,
                                      "hypothesis_id": hypothesis["hypothesis_id"]}
             state["verified_hypothesis_id"] = hypothesis["hypothesis_id"]
@@ -1196,9 +1608,19 @@ def _commit_pending_side_effect(con, cycle_id: str, state: dict, pending: Option
         plan_data = artifact["plan"]
         plan_json = _canonical(plan_data)
         plan_hash = _digest(plan_data)
-        current = con.execute("SELECT * FROM experiment_plans WHERE cycle_id=?", (cycle_id,)).fetchone()
+        current = research_cycles.experiment_plan_row(con, cycle_id)
         if current is not None:
-            raise HTTPException(409, "An M2 experiment plan appeared after workflow start.")
+            prior = artifact.get("previous_run") or {}
+            if not prior or current["plan_hash"] != prior.get("plan_hash"):
+                raise HTTPException(409, "The previous plan does not match the approved revision.")
+            version = {"id": storage.new_id(), "cycle_id": cycle_id, "revision": current["revision"] + 1,
+                       "locked": True, "plan": plan_data, "plan_hash": plan_hash}
+            con.execute("INSERT INTO experiment_plan_operations(cycle_id,operation_id,request_hash,response_json) "
+                        "VALUES(?,?,?,?)", (cycle_id, "workflow_iteration-" + plan_hash, "iteration_v1:" + plan_hash,
+                                            _canonical({"plan": version, "replayed": False})))
+            state["artifacts"]["experiment_plan"] = {"plan_id": version["id"], "plan_hash": plan_hash,
+                                                     "revision": version["revision"]}
+            return
         plan_id = storage.new_id()
         con.execute(
             "INSERT INTO experiment_plans(id,cycle_id,plan_json,revision,locked,plan_hash) VALUES(?,?,?,?,1,?)",
@@ -1225,7 +1647,16 @@ def get_research_cycle_workflow(cycle_id: str = Path(min_length=1, max_length=12
         con.execute("BEGIN")
         cycle = _cycle(con, cycle_id)
         state = _latest_state(con, cycle_id)
-    return _reply(cycle, state)
+        return _reply(con, cycle, state)
+
+
+@router.get("/api/research-cycles/{cycle_id}/workflow/experiment-plan-contract")
+def get_research_experiment_plan_contract(cycle_id: str = Path(min_length=1, max_length=128)):
+    # The contract is static server metadata. It intentionally does not return the
+    # current track, phase, revision, topic, or verified hypothesis from the checkpoint.
+    with storage.transaction() as con:
+        _cycle(con, cycle_id)
+    return _experiment_plan_contract()
 
 
 @router.post("/api/research-cycles/{cycle_id}/workflow/verification-preview")
@@ -1244,6 +1675,7 @@ def preview_research_verification(payload: WorkflowVerificationPreview,
         diagnostics = _verification_diagnostics(state, payload.artifact, payload.owner, con)
     public_fields = ("track", "required_criteria", "allowed_evidence_ids", "rules", "protocol", "issues")
     return {**{key: diagnostics[key] for key in public_fields},
+            "submission_schema": _verification_submission_schema(state.get("track", "academic")),
             "revision": state["revision"], "ready": not diagnostics["issues"]}
 
 
@@ -1261,7 +1693,7 @@ def research_cycle_workflow_action(payload: WorkflowAction, cycle_id: str = Path
         cycle = _cycle(con, cycle_id)
         previous = _replay_or_conflict(con, cycle_id, payload.operation_id, digest)
         if previous is not None:
-            return {**_reply(cycle, _latest_state(con, cycle_id)), "replayed": True}
+            return {**_reply(con, cycle, _latest_state(con, cycle_id)), "replayed": True}
         state = _latest_state(con, cycle_id)
         if payload.action != "start" and not _managed(con, cycle_id):
             raise HTTPException(409, "This cycle is not managed by the workflow state machine.")
@@ -1276,7 +1708,7 @@ def research_cycle_workflow_action(payload: WorkflowAction, cycle_id: str = Path
             con, cycle, candidate, payload.operation_id, digest,
             lifecycle=payload.action in {"pause", "resume", "cancel"},
         )
-        return {**_reply(cycle, candidate), "replayed": False}
+        return {**_reply(con, cycle, candidate), "replayed": False}
 
 
 def _decision_state(state: dict, payload: WorkflowDecision) -> dict:
@@ -1348,7 +1780,7 @@ def decide_research_cycle_workflow(payload: WorkflowDecision, cycle_id: str = Pa
         cycle = _cycle(con, cycle_id)
         previous = _replay_or_conflict(con, cycle_id, payload.operation_id, digest)
         if previous is not None:
-            return {**_reply(cycle, _latest_state(con, cycle_id)), "replayed": True}
+            return {**_reply(con, cycle, _latest_state(con, cycle_id)), "replayed": True}
         state = _latest_state(con, cycle_id)
         if not _managed(con, cycle_id):
             raise HTTPException(409, "This cycle is not managed by the workflow state machine.")
@@ -1358,7 +1790,92 @@ def decide_research_cycle_workflow(payload: WorkflowDecision, cycle_id: str = Pa
         candidate = _decision_state(state, payload)
         _commit_pending_side_effect(con, cycle_id, candidate, pending if payload.decision == "approve" else None)
         cycle, candidate = _append_checkpoint(con, cycle, candidate, payload.operation_id, digest)
-        return {**_reply(cycle, candidate), "replayed": False}
+        return {**_reply(con, cycle, candidate), "replayed": False}
+
+
+def _restart_for_operator_steering(state: dict) -> None:
+    """Reset active research work while leaving prior workflow snapshots intact."""
+    for search in state["artifacts"].get("searches", []):
+        if search.get("stage") != "review_history":
+            search["review_history_stage"] = search.get("stage")
+            search["stage"] = "review_history"
+    artifacts = state["artifacts"]
+    artifacts["queries"] = []
+    artifacts["counter_search_queries"] = []
+    artifacts["citations"] = []
+    artifacts["hypotheses"] = []
+    artifacts["evaluations"] = []
+    artifacts["contribution"] = None
+    artifacts["report"] = None
+    state["candidate_hypothesis_id"] = None
+    state["verified_hypothesis_id"] = None
+    state["review_replan_time"] = time.time()
+    state["stage"] = "planning"
+
+
+@router.post("/api/research-cycles/{cycle_id}/workflow/steering")
+def steer_research_cycle_workflow(payload: WorkflowSteering,
+                                  cycle_id: str = Path(min_length=1, max_length=128)):
+    digest = _digest(payload.model_dump(mode="json"))
+    with storage.transaction() as con:
+        con.execute("BEGIN IMMEDIATE")
+        cycle = _cycle(con, cycle_id)
+        previous = _replay_or_conflict(con, cycle_id, payload.operation_id, digest)
+        if previous is not None:
+            return {**_reply(con, cycle, _latest_state(con, cycle_id)), "replayed": True}
+        state = _latest_state(con, cycle_id)
+        if not _managed(con, cycle_id) or state is None:
+            raise HTTPException(409, "This cycle is not managed by the workflow state machine.")
+        if cycle["status"] in {"completed", "cancelled"} or state["phase"] in {"completed", "cancelled"}:
+            raise HTTPException(409, "A completed or cancelled cycle is terminal.")
+        if payload.expected_revision != state["revision"] or payload.expected_revision != cycle["revision"]:
+            raise HTTPException(409, "Workflow changed; reload the current revision.")
+
+        candidate = state
+        if payload.mode == "restart":
+            paused_for_review = candidate["phase"] == "paused" and candidate.get("paused_from") == "needs_review"
+            if candidate["phase"] == "needs_review" or paused_for_review:
+                raise HTTPException(409, "A human review decision is required before restarting this cycle.")
+            if research_cycles.experiment_plan_row(con, cycle_id) is not None:
+                raise HTTPException(409, "A locked experiment plan cannot be changed by steering or restart.")
+            _restart_for_operator_steering(candidate)
+            applies_from_stage = "planning"
+        else:
+            applies_from_stage = STAGE_NEXT.get(candidate["stage"], "completed")
+
+        # A steering checkpoint is a new compare-and-swap revision. It invalidates
+        # any pending stage proposal without changing that proposal's historical event.
+        candidate["pending"] = None
+        if candidate["phase"] == "awaiting_approval":
+            _set_phase(candidate, "ready")
+        elif candidate["phase"] == "paused" and candidate.get("paused_from") == "awaiting_approval":
+            candidate["paused_from"] = "ready"
+        if payload.mode == "restart":
+            if candidate["phase"] == "paused":
+                candidate["paused_from"] = "ready"
+            else:
+                _set_phase(candidate, "ready")
+
+        instruction = {
+            "instruction_id": payload.operation_id,
+            "instruction": payload.instruction,
+            "mode": payload.mode,
+            "recorded_revision": state["revision"] + 1,
+            "applies_from_stage": applies_from_stage,
+        }
+        candidate.setdefault("operator_instructions", []).append(instruction)
+        if len(candidate["operator_instructions"]) > 20:
+            del candidate["operator_instructions"][:-20]
+        previous_result = candidate.get("last_result") or {}
+        if (candidate["phase"] != "needs_review"
+                and (payload.mode == "restart" or previous_result.get("verdict") == "pending_approval")):
+            candidate["last_result"] = {
+                "verdict": "operator_instruction", "instruction_id": payload.operation_id,
+                "mode": payload.mode, "applies_from_stage": applies_from_stage,
+            }
+        cycle, candidate = _append_checkpoint(con, cycle, candidate, payload.operation_id, digest,
+                                              lifecycle=True)
+        return {**_reply(con, cycle, candidate), "replayed": False}
 
 
 @router.post("/api/research-cycles/{cycle_id}/workflow/review")
@@ -1369,7 +1886,7 @@ def review_research_cycle_workflow(payload: WorkflowReview, cycle_id: str = Path
         cycle = _cycle(con, cycle_id)
         previous = _replay_or_conflict(con, cycle_id, payload.operation_id, digest)
         if previous is not None:
-            return {**_reply(cycle, _latest_state(con, cycle_id)), "replayed": True}
+            return {**_reply(con, cycle, _latest_state(con, cycle_id)), "replayed": True}
         state = _latest_state(con, cycle_id)
         if not _managed(con, cycle_id) or state is None:
             raise HTTPException(409, "This cycle is not managed by the workflow state machine.")
@@ -1407,4 +1924,4 @@ def review_research_cycle_workflow(payload: WorkflowReview, cycle_id: str = Path
                                      "note": payload.note}
         cycle, candidate = _append_checkpoint(con, cycle, candidate, payload.operation_id, digest,
                                               lifecycle=payload.decision == "cancel")
-        return {**_reply(cycle, candidate), "replayed": False}
+        return {**_reply(con, cycle, candidate), "replayed": False}

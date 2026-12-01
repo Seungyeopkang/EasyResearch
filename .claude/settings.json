@@ -10,6 +10,7 @@
       "Edit(/data/**)",
       "Edit(/.claude/**)",
       "Edit(/.mcp.json)",
+      "Edit(/.env.research-runtime.json)",
       "Edit(/AGENTS.md)",
       "Edit(/CLAUDE.md)",
       "Read(/evals/**)",
@@ -24,6 +25,7 @@
       "Edit(/services/api/app/research_literature.py)",
       "Edit(/services/api/app/research_workflow.py)",
       "Edit(/services/api/app/research_experiments.py)",
+      "Edit(/services/api/app/research_automation.py)",
       "Edit(/services/api/app/experiment_runner.py)",
       "Edit(/services/api/app/research_improvements.py)",
       "Edit(/services/api/app/research_improvement_eval.py)",
@@ -40,6 +42,19 @@
     ]
   },
   "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/verifier_receipt.py"],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell|WebFetch|WebSearch|Monitor|Agent|Task|mcp__.*",

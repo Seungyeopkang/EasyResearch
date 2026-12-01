@@ -255,8 +255,82 @@ class DockerPredictionsExecution(_PredictionExecutionFields):
         return value
 
 
+class DockerMetricExecution(StrictModel):
+    """Bounded generic training whose declared scalar metric comes from stdout."""
+
+    kind: Literal["cpu_docker_metric_v1"]
+    data: Dict[str, Any]
+    seeds: list[StrictInt] = Field(min_length=1, max_length=3)
+    metric_name: StrictStr = Field(min_length=1, max_length=64)
+    metric_direction: Literal["lower_is_better", "higher_is_better"]
+    metric_threshold: float
+    code: StrictStr = Field(min_length=1)
+    image_digest: StrictStr
+    timeout_seconds: StrictInt = Field(default=30, ge=1, le=180)
+
+    @field_validator("data")
+    @classmethod
+    def validate_data(cls, value):
+        if not isinstance(value, dict):
+            raise ValueError("execution data must be a JSON object.")
+        try:
+            _check_json_size(value, 16 * 1024, "execution data")
+        except (TypeError, ValueError, RecursionError):
+            raise ValueError("execution data must be bounded valid JSON.") from None
+        return value
+
+    @field_validator("seeds")
+    @classmethod
+    def validate_seeds(cls, seeds):
+        if len(set(seeds)) != len(seeds):
+            raise ValueError("execution seeds must be unique.")
+        if any(seed < 0 or seed > 0xFFFFFFFF for seed in seeds):
+            raise ValueError("execution seeds must be uint32 integers.")
+        return seeds
+
+    @field_validator("metric_name")
+    @classmethod
+    def validate_metric_name(cls, value):
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,63}", value):
+            raise ValueError("metric_name must be a short identifier.")
+        return value
+
+    @field_validator("metric_threshold", mode="before")
+    @classmethod
+    def validate_metric_threshold(cls, value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("metric_threshold must be a finite number.")
+        try:
+            number = float(value)
+        except (OverflowError, ValueError):
+            raise ValueError("metric_threshold must be a finite number.") from None
+        if not math.isfinite(number) or abs(number) > 1e100:
+            raise ValueError("metric_threshold must be finite with magnitude at most 1e100.")
+        return number
+
+    @field_validator("code")
+    @classmethod
+    def validate_code(cls, value):
+        if "\x00" in value:
+            raise ValueError("execution code must not contain NUL bytes.")
+        try:
+            size = len(value.encode("utf-8"))
+        except UnicodeEncodeError:
+            raise ValueError("execution code must be valid UTF-8.") from None
+        if size > 8192:
+            raise ValueError("execution code must be at most 8192 UTF-8 bytes.")
+        return value
+
+    @field_validator("image_digest")
+    @classmethod
+    def validate_image_digest(cls, value):
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", value):
+            raise ValueError("image_digest must be a local immutable sha256 image ID.")
+        return value
+
+
 ExperimentExecutionSpec = Annotated[
-    Union[ExperimentExecution, DockerPredictionsExecution], Field(discriminator="kind")
+    Union[ExperimentExecution, DockerPredictionsExecution, DockerMetricExecution], Field(discriminator="kind")
 ]
 
 
@@ -295,7 +369,14 @@ class ExperimentPlan(StrictModel):
 
     @model_validator(mode="after")
     def execution_requires_test_rmse(self):
-        if self.execution is not None and "test_rmse" not in self.metrics:
+        required_metric = (
+            self.execution.metric_name
+            if isinstance(self.execution, DockerMetricExecution)
+            else "test_rmse"
+        ) if self.execution is not None else None
+        if required_metric is not None and required_metric not in self.metrics:
+            if isinstance(self.execution, DockerMetricExecution):
+                raise ValueError("An execution spec requires its declared metric in the plan metrics.")
             raise ValueError("An execution spec requires the explicit test_rmse metric.")
         return self
 
@@ -377,11 +458,36 @@ def _lesson_view(row) -> dict:
 def _experiment_plan_view(row) -> dict:
     if row is None:
         return None
-    return {
+    plan = _json_load(row["plan_json"])
+    view = {
         "id": row["id"], "cycle_id": row["cycle_id"], "revision": row["revision"],
-        "locked": bool(row["locked"]), "plan": _json_load(row["plan_json"]),
+        "locked": bool(row["locked"]), "plan": plan,
         "plan_hash": row["plan_hash"], "created_at": row["created_at"], "updated_at": row["updated_at"],
     }
+    if view["locked"] and isinstance(plan, dict) and isinstance(plan.get("execution"), dict):
+        # Generated metadata is hash-derived from the immutable plan. It is not
+        # written into plan_json, so legacy hashes and backups remain unchanged.
+        from . import research_experiments
+        protocol = research_experiments.execution_method_protocol(plan["execution"])
+        if protocol is not None:
+            view["method_protocol"] = protocol
+    return view
+
+
+def experiment_plan_row(con, cycle_id: str, plan_hash: Optional[str] = None):
+    """Resolve the latest approved version or the immutable plan for a historical run."""
+    clause = "request_hash=?" if plan_hash is not None else "request_hash GLOB 'iteration_v1:*'"
+    args = (cycle_id, "iteration_v1:" + plan_hash) if plan_hash is not None else (cycle_id,)
+    record = con.execute(
+        f"SELECT response_json,created_at FROM experiment_plan_operations WHERE cycle_id=? AND {clause} "
+        "ORDER BY rowid DESC LIMIT 1", args).fetchone()
+    if record is not None:
+        version = _json_load(record["response_json"])["plan"]
+        return {"id": version["id"], "cycle_id": cycle_id, "revision": version["revision"], "locked": 1,
+                "plan_hash": version["plan_hash"], "plan_json": _canonical_json(version["plan"]),
+                "created_at": record["created_at"], "updated_at": record["created_at"]}
+    row = con.execute("SELECT * FROM experiment_plans WHERE cycle_id=?", (cycle_id,)).fetchone()
+    return row if plan_hash is None or (row and row["plan_hash"] == plan_hash) else None
 
 
 def _cycle_row(con: sqlite3.Connection, cycle_id: str):
@@ -442,11 +548,41 @@ def create_research_cycle(payload: CycleCreate):
 
 @router.get("/api/research-cycles")
 def list_research_cycles(limit: int = Query(default=50, ge=1, le=MAX_PAGE_SIZE),
-                         offset: int = Query(default=0, ge=0)):
+                         offset: int = Query(default=0, ge=0),
+                         include_next_action: bool = False,
+                         next_filter: Optional[Literal["mine", "experiment", "agent"]] = None):
+    from . import research_next_action, research_workflow
+
+    def view(con, row):
+        item = _cycle_view(row)
+        if include_next_action or next_filter:
+            try:
+                state = research_workflow._latest_state(con, row["id"])
+            except json.JSONDecodeError:
+                state = {}
+            item["next_action"] = research_next_action.describe(con, row, state)
+        return item
+
     with storage.transaction() as con:
-        total = con.execute("SELECT count(*) FROM research_cycles").fetchone()[0]
-        rows = con.execute("SELECT * FROM research_cycles ORDER BY updated_at DESC,id LIMIT ? OFFSET ?", (limit, offset)).fetchall()
-    return {"items": [_cycle_view(row) for row in rows], "limit": limit, "offset": offset, "total": total}
+        con.execute("BEGIN")
+        if next_filter:
+            kinds = research_next_action.FILTERS[next_filter]
+            rows = con.execute(
+                "SELECT * FROM research_cycles WHERE status IN ('active','paused') ORDER BY updated_at DESC,id"
+            )
+            items = []
+            total = 0
+            for row in rows:
+                item = view(con, row)
+                if item["next_action"]["kind"] in kinds:
+                    if total >= offset and len(items) < limit:
+                        items.append(item)
+                    total += 1
+        else:
+            total = con.execute("SELECT count(*) FROM research_cycles").fetchone()[0]
+            rows = con.execute("SELECT * FROM research_cycles ORDER BY updated_at DESC,id LIMIT ? OFFSET ?", (limit, offset))
+            items = [view(con, row) for row in rows]
+    return {"items": items, "limit": limit, "offset": offset, "total": total}
 
 
 @router.get("/api/research-cycles/{cycle_id}")
@@ -640,7 +776,7 @@ def update_research_gate_policy(payload: GatePolicyUpdate):
 def get_research_cycle_experiment_plan(cycle_id: str = Path(min_length=1, max_length=128)):
     with storage.transaction() as con:
         _cycle_row(con, cycle_id)
-        row = con.execute("SELECT * FROM experiment_plans WHERE cycle_id=?", (cycle_id,)).fetchone()
+        row = experiment_plan_row(con, cycle_id)
     return {"plan": _experiment_plan_view(row)}
 
 

@@ -4,10 +4,13 @@ const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
 const source=fs.readFileSync(path.join(__dirname,'..','..','apps','web','app.js'),'utf8');
-const begin=source.indexOf("$('#ocr-language').value=state.ocrLanguage"),end=source.indexOf(';try{const data=await api',begin);
+const begin=source.indexOf("$('#ocr-language').value=state.ocrLanguage");
+const historyBinding="$('#ocr-history').onclick=()=>loadOcrHistory(p.id,n-1);";
+const historyStart=source.indexOf(historyBinding,begin);
+const end=historyStart+historyBinding.length;
 const runBegin=source.indexOf('async function runOcr('),runEnd=source.indexOf('\nasync function patchPaper(',runBegin);
 const labelBegin=source.indexOf('function ocrErrorLabel('),labelEnd=source.indexOf('\nfunction extractionWarning(',labelBegin);
-assert.ok(begin>=0&&end>begin&&runBegin>=0&&runEnd>runBegin&&labelBegin>=0&&labelEnd>labelBegin);
+assert.ok(begin>=0&&historyStart>begin&&runBegin>=0&&runEnd>runBegin&&labelBegin>=0&&labelEnd>labelBegin);
 const code=`function attach(p,n){${source.slice(begin,end)}}\n${source.slice(labelBegin,labelEnd)}\n${source.slice(runBegin,runEnd)}\nthis.attach=attach;`;
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return{resolve,reject,promise}}
 function harness(){

@@ -18,20 +18,22 @@ function grab(name){
 const NAMES=['readProgress','matchedText','paperCardHtml','refreshLibrary','refreshCategories','findPaper','reloadLibraryPaper','updateCachedPaper',
   'patchPaper','scheduleProgressSave','translateSelectionNow','switchReaderTab','refreshTranslationStatus','wirePaperInfo','renderPaperInfo',
   'renderPaperCategories','renderPaperProjects','renderTopics','refreshPaperInfo','isCurrentReader','showSearch','sourceLabel','statusLabel',
-  'paperTitle','paperAuthors','setActiveNav'];
-const code=NAMES.map(grab).join('\n');
+  'paperTitle','paperAuthors','setActiveNav','setPaperHash','renderReader'];
+const code=NAMES.filter(name=>name!=='renderReader').map(grab).join('\n')+'\n'+
+  source.slice(source.indexOf('async function renderReader('),source.indexOf('\nfunction setPaperHash(',source.indexOf('async function renderReader(')));
 
 function makeNode(){
   return {value:'',disabled:false,hidden:false,innerHTML:'',textContent:'',dataset:{},classList:{toggle(){},add(){},remove(){}},
-    setAttribute(){},style:{},isConnected:true,insertAdjacentHTML(){},addEventListener(){}};
+    setAttribute(){},style:{},isConnected:true,parentElement:{insertAdjacentHTML(){}},insertAdjacentHTML(){},addEventListener(){},querySelectorAll(){return []}};
 }
 function harness({api,projects=[],translation=null,selection='',paper=null,libraryPapers=[]}={}){
   const nodes={};
   const $=sel=>{const id=sel.slice(1);return nodes[id]||(nodes[id]=makeNode())};
   const calls=[],notices=[],errors=[];
-  const state={view:'library',projectId:'',projects,papers:[],paper,page:1,zooms:{},libraryPapers,categories:[],readerGeneration:1,selectionText:selection,progressTimer:null,pageText:null,results:[]};
+  const state={view:'library',projectId:'',projects,papers:[],paper,page:1,zooms:{},libraryPapers,categories:[],readerGeneration:1,selectionText:selection,progressTimer:null,pageText:null,results:[],
+    drafts:{},ocrPending:{},ocrLanguage:'ko',workspaceScope:''};
   const ctx=vm.createContext({
-    state,console,setTimeout,clearTimeout,Date,Math,URLSearchParams,JSON,window:{},
+    state,console,setTimeout,clearTimeout,Date,Math,URLSearchParams,JSON,window:{},history:{replaceState(){}},location:{pathname:'/',search:'',hash:''},
     $,$$:()=>[],esc:v=>String(v??''),
     api:async(url,options={})=>{calls.push({url,method:options.method||'GET',body:options.body?JSON.parse(options.body):undefined});return api?api(url,options):{}},
     post:async(url,data)=>{calls.push({url,method:'POST',body:data});return api?api(url,{method:'POST',body:JSON.stringify(data)}):{}},
@@ -41,6 +43,10 @@ function harness({api,projects=[],translation=null,selection='',paper=null,libra
     names:{library:'내 서재',search:'논문 찾기'},
     needProject:()=>false,
     confirm:()=>true,
+    restoreEvidenceDraft(){},saveEvidenceDraft(){},loadEvidence:async()=>{},
+    setupPaperActions:async()=>{},openReaderViewer:async()=>{},
+    research:{renderPaperProfileSection:async()=>{}},researchContext:()=>({}),
+    clearEvidenceDraft(){},draftKey:id=>id,canSaveOcrDraft:()=>true,
   });
   vm.runInContext(code+'\nthis.__exports={'+NAMES.join(',')+'};',ctx);
   return {ctx,state,calls,notices,errors,nodes,fns:ctx.__exports,$};
@@ -112,6 +118,30 @@ async function main(){
   assert.match(search.nodes.content.innerHTML,/논문 찾기/);
   assert.doesNotMatch(search.nodes.content.innerHTML,/프로젝트가 필요합니다/);
   assert.match(search.nodes.content.innerHTML,/search-form/);
+
+  // 8. A manually registered paper without a PDF cannot submit evidence or
+  // request extraction/OCR. Existing evidence still loads and draft data is
+  // explicitly preserved until a PDF is connected.
+  const withoutPdf=harness({paper:{id:'synthetic-manual-paper',title:'Synthetic paper without PDF',file_id:null,page_count:0}});
+  const evidenceFields=Array.from({length:6},()=>({disabled:false}));
+  let injectedEvidenceHtml='';
+  withoutPdf.$('#evidence-form').querySelectorAll=()=>evidenceFields;
+  withoutPdf.$('#evidence-form').insertAdjacentHTML=(_position,html)=>{injectedEvidenceHtml+=html};
+  await withoutPdf.fns.renderReader();
+  assert.ok(evidenceFields.every(field=>field.disabled),'all evidence inputs, submit and draft controls are disabled');
+  for(const id of ['refresh-page','ocr-language','page-ocr','ocr-history']) assert.equal(withoutPdf.nodes[id].disabled,true,id);
+  assert.equal(withoutPdf.nodes['page-text'].textContent,'PDF를 연결하면 페이지 추출 상태와 OCR 결과가 여기에 표시됩니다.');
+  assert.match(injectedEvidenceHtml,/PDF 연결 후 발췌와 페이지 메모를 저장할 수 있습니다\. 임시 기록은 보존됩니다\./);
+  assert.equal(withoutPdf.calls.some(call=>/\/pages\/\d+$/.test(call.url)||call.url==='/api/jobs'),false,
+    'PDF-less reader must skip page extraction and job status requests');
+
+  // 9. The PDF landmark name is stable while the reader opens a later page.
+  const withPdf=harness({paper:{id:'synthetic-pdf-paper',title:'Synthetic PDF paper',file_id:'synthetic-file',page_count:4},api:async url=>
+    url==='/api/jobs'?[]:{status:'extracted',text:'Synthetic page text'}});
+  withPdf.state.page=2;
+  await withPdf.fns.renderReader();
+  assert.match(withPdf.nodes['content'].innerHTML,/id="pdf-viewer"[^>]*aria-label="원본 PDF"/);
+  assert.doesNotMatch(withPdf.nodes['content'].innerHTML,/aria-label="PDF 원본 2쪽 근처"/);
   console.log('library_reader_ui: all checks passed');
 }
 main().catch(error=>{console.error(error);process.exitCode=1});

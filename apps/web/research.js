@@ -44,7 +44,7 @@ const READ_LABELS = {to_read: '읽을 예정', reading: '읽는 중', read: '읽
 const READ_COLORS = {to_read: '#9aa9a2', reading: '#3a5f86', read: '#3d6b45', on_hold: '#8a6322'};
 const MODE_LABELS = {idea: '아이디어 구체화', gap: '갭·근거 검토', free: '자유 대화'};
 const PROVIDER_LABELS = {none: '사용 안 함', ollama: 'Ollama (이 PC)', openai_compatible: 'OpenAI 호환 서버'};
-const RUN_STATUS_LABELS = {ready: '준비됨', running: '진행 중', awaiting_review: '검토 대기', budget_exhausted: '예산 소진', cancelled: '중단됨', completed: '완료', failed: '실패', failed_step: '단계 실패 · 다시 실행 가능'};
+const RUN_STATUS_LABELS = {ready: '준비됨', running: '진행 중', awaiting_review: '검토 대기', awaiting_consent: '전송 승인 필요', budget_exhausted: '예산 소진', cancelled: '중단됨', completed: '완료', failed: '실패', failed_step: '단계 실패 · 다시 실행 가능'};
 const RUN_TERMINAL = ['budget_exhausted', 'cancelled', 'completed', 'failed'];
 const STAGES = [
   ['plan_queries', '검색 질의 계획'], ['search', '문헌 검색'], ['screen', '근거 선별'], ['problems', '문제 찾기'],
@@ -56,6 +56,7 @@ const ORIGIN_LABELS = {rules: '규칙', llm: 'AI', agent: '에이전트', manual
 let pendingThreadId = null;
 // Gap rows from the last load, keyed by id, so actions do not refetch the list.
 let gapCache = new Map();
+let gapOmissionReport = [];
 
 // ---------- Pure helpers (no DOM) ----------
 
@@ -176,11 +177,11 @@ export function forceLayout(nodes, edges, opts) {
 const asBody = (data) => ({method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
 
 function externalLead(shown) {
-  return `<div class="notice warning">이 내용은 <strong>${esc(shown.host || '외부 서버')}</strong>로 전송됩니다. 보내기 전에 아래 내용을 확인하세요. 무료 등급 서비스는 입력이 제품 개선에 쓰일 수 있습니다.</div>`;
+  return `<div class="notice warning">아래 AI 프롬프트가 <strong>${esc(shown.destination || shown.host || '외부 서버')}</strong>로 전송됩니다. 보내기 전에 아래 내용을 확인하세요. 무료 등급 서비스는 입력이 제품 개선에 쓰일 수 있습니다.</div>`;
 }
 
 function localLead(shown) {
-  return `<div class="notice">이 PC의 모델(${esc(shown.model || shown.provider || '')})로 실행합니다. 외부로 전송되지 않습니다. 그래도 보낼 내용을 확인하세요.</div>`;
+  return `<div class="notice">아래 AI 프롬프트는 이 PC의 모델(${esc(shown.model || shown.provider || '')})이 있는 <strong>${esc(shown.destination || shown.host || '로컬 서버')}</strong>로 전송됩니다. 보낼 내용을 확인하세요.</div>`;
 }
 
 // Modal that shows what will be sent. Resolves true only when the user presses the confirm button.
@@ -192,7 +193,8 @@ export function confirmDialog(ctx, {title, lead = '', shown = {}, confirmText = 
     ctx.modal(`<div class="modal-head"><h2>${esc(title)}</h2><button class="close" aria-label="닫기">×</button></div>${lead}` +
       `<dl class="preview-meta"><dt>제공자</dt><dd>${esc(PROVIDER_LABELS[shown.provider] || shown.provider || '-')}</dd>` +
       `<dt>모델</dt><dd>${esc(shown.model || '지정 없음')}</dd>` +
-      `<dt>호스트</dt><dd>${esc(shown.host || '-')}${shown.external ? '' : ' (이 PC)'}</dd>` +
+      `<dt>AI 서버 주소</dt><dd>${esc(shown.destination || shown.host || '-')}${shown.external ? '' : ' (이 PC)'}</dd>` +
+      `<dt>목적지 확인 코드</dt><dd>${esc(String(shown.destination_hash || '').slice(0, 12) || '-')}</dd>` +
       `<dt>글자 수</dt><dd>${esc(shown.chars ?? '-')}자</dd>` +
       `<dt>목적</dt><dd>${esc(shown.purpose || '-')}</dd></dl>` +
       `<details class="preview-details"><summary>보낼 메시지 전문 (${messages.length}개)</summary>` +
@@ -626,6 +628,7 @@ async function openThread(ctx, id) {
 // ---------- 갭 찾기 ----------
 
 export async function showGaps(ctx) {
+  gapOmissionReport = [];
   await ctx.refreshLibrary().catch(() => {});
   ctx.$('#content').innerHTML = ctx.heading('갭 찾기', '선택한 논문에서 연구 공백 후보를 찾습니다. 규칙 방식은 한계 문장과 데이터셋·지표 공백을 찾고, AI 방식은 근거 구절을 붙여 제안합니다. 결과는 후보이며 채택하거나 제외해야 합니다.') +
     `<section class="card card-pad"><form id="gap-form" class="stack">
@@ -665,10 +668,16 @@ export async function showGaps(ctx) {
     if (!ids) return;
     try {
       const result = await sendWithPreview(ctx, '/api/gaps/ai/preview', '/api/gaps/ai',
-        {paper_ids: ids, project_id: projectId, focus: ctx.$('#gap-focus').value.trim() || null},
+        {paper_ids: ids, project_id: projectId, focus: ctx.$('#gap-focus').value.trim() || null,
+          include_omissions: true},
         {busyText: 'AI가 갭을 찾는 중입니다. 로컬 모델은 1~2분 걸릴 수 있습니다.'});
       if (result) {
-        ctx.notify(`AI가 갭 후보 ${arr(result, 'gaps').length || 0}개를 만들었습니다. 근거를 확인하고 채택하세요.`);
+        gapOmissionReport = [
+          ...arr(result, 'omitted').map(item => ({...item, kind: 'omitted'})),
+          ...arr(result, 'warnings').map(item => ({...item, kind: 'warning'})),
+        ];
+        const savedCount = arr(result, 'gaps').length;
+        ctx.notify(`AI 갭 후보 ${savedCount}개를 저장했습니다.${gapOmissionReport.length ? ` 저장하지 않은 후보·근거 ${gapOmissionReport.length}건의 이유를 확인하세요.` : ' 근거를 확인하고 채택하세요.'}`);
         await loadGaps(ctx);
       }
     } catch (err) { ctx.error(err); }
@@ -707,11 +716,13 @@ async function loadGaps(ctx) {
     return;
   }
   gapCache = new Map(gaps.map(g => [String(g.id), g]));
+  const reportHtml = gapOmissionReport.length ? `<section class="notice" aria-live="polite"><strong>AI 결과에서 저장하지 않은 후보·근거 ${gapOmissionReport.length}건</strong><ul>${gapOmissionReport.map(item =>
+    `<li><strong>${esc(item.title || '제목 없는 후보')}</strong>: ${esc(item.reason || '이유를 확인할 수 없습니다.')}</li>`).join('')}</ul></section>` : '';
   if (!gaps.length) {
-    target.innerHTML = ctx.empty('찾은 갭이 없습니다', '위에서 논문을 고르고 규칙 또는 AI로 찾아 보세요.', '◇');
+    target.innerHTML = reportHtml + ctx.empty('찾은 갭이 없습니다', '위에서 논문을 고르고 규칙 또는 AI로 찾아 보세요.', '◇');
     return;
   }
-  target.innerHTML = Object.entries(GAP_STATUS_LABELS).map(([status, label]) => {
+  target.innerHTML = reportHtml + Object.entries(GAP_STATUS_LABELS).map(([status, label]) => {
     const items = gaps.filter(g => g.status === status);
     return items.length ? `<h3 class="group-title">${esc(label)} · ${items.length}</h3>${items.map(g => gapCard(ctx, g)).join('')}` : '';
   }).join('');
@@ -721,7 +732,25 @@ function gapCard(ctx, g) {
   const evidence = arr(g.evidence);
   const evidenceHtml = evidence.length ? evidence.map(ev => {
     const page = Number.isInteger(ev.page) && ev.page >= 1 ? ev.page : null;
-    return `<div class="evidence"><button type="button" data-open-paper="${esc(ev.paper_id)}"${page ? ` data-page="${page}"` : ''}>${esc(titleOf(libraryPaper(ctx, ev.paper_id)))}${page ? ` · ${page}쪽` : ''} ↗</button> ${matchBadge(ev.match)}${ev.facet ? ` <span class="section-caption">· ${esc(FACET_LABELS[ev.facet] || ev.facet)}</span>` : ''}${ev.quote ? `<blockquote>${esc(ev.quote)}</blockquote>` : ''}</div>`;
+    const paper = ev.paper_id ? libraryPaper(ctx, ev.paper_id) : null;
+    const sourceTitle = ev.source_title || (paper && titleOf(paper)) || ev.doi || ev.source || '출처';
+    const sourceKind = g.origin === 'research_loop' && !ev.source && !ev.paper_id
+      ? 'unattributed_abstract' : ev.origin;
+    const origin = {library_page: '서재 원문', library_abstract: '서재 초록', openalex_abstract: 'OpenAlex 초록',
+      external_abstract: '외부 초록', unattributed_abstract: '초록 · 출처 미확인'}[sourceKind] || ev.source;
+    let externalUrl = '';
+    for (const value of [ev.url, ev.source_id]) {
+      if (!value) continue;
+      try {
+        const parsed = new URL(String(value));
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') { externalUrl = parsed.href; break; }
+      } catch {}
+    }
+    const sourceLink = ev.paper_id
+      ? `<button type="button" data-open-paper="${esc(ev.paper_id)}"${page ? ` data-page="${page}"` : ''}>${esc(sourceTitle)}${page ? ` · ${page}쪽` : ''} ↗</button>`
+      : externalUrl ? `<a href="${esc(externalUrl)}" target="_blank" rel="noopener noreferrer">${esc(sourceTitle)} ↗</a>`
+        : `<span>${esc(sourceTitle)}</span>`;
+    return `<div class="evidence">${sourceLink}${ev.match ? ` ${matchBadge(ev.match)}` : ''}${origin ? ` <span class="section-caption">· ${esc(origin)}</span>` : ''}${ev.facet ? ` <span class="section-caption">· ${esc(FACET_LABELS[ev.facet] || ev.facet)}</span>` : ''}${ev.quote ? `<blockquote>${esc(ev.quote)}</blockquote>` : ''}</div>`;
   }).join('') : '<p class="help">근거 구절이 없습니다.</p>';
   const buttons = [
     g.status !== 'accepted' ? `<button type="button" class="secondary" data-gap-status="accepted" data-gap-id="${esc(g.id)}">채택</button>` : '',
@@ -862,7 +891,7 @@ async function loadRuns(ctx) {
 // ---------- 실행 조회 (백그라운드 단계 진행) ----------
 
 const RUN_POLL_MS = 2000;
-const STEP_STATUS_LABELS = {done: '완료', failed: '실패', running: '진행 중', cancelled: '취소됨'};
+const STEP_STATUS_LABELS = {done: '완료', failed: '실패', running: '진행 중', awaiting_consent: '전송 승인 필요', cancelled: '취소됨'};
 const REF_KIND_LABELS = {P: '문제', M: '방법', C: '기여'};
 // Only one poller exists at a time. It is cleared when a different run is opened or the detail panel goes away.
 let runPollTimer = null;
@@ -912,6 +941,7 @@ export function runProgressText(run = {}) {
 function runFinishedNotice(run) {
   switch (run.status) {
     case 'awaiting_review': return {text: '검토 지점에 도착했습니다. 자기 점검과 약점을 보고 방향을 정하세요.', kind: 'notice'};
+    case 'awaiting_consent': return {text: 'AI 목적지가 바뀌었습니다. 새 미리보기를 확인하고 승인하면 같은 실행을 이어갑니다.', kind: 'warning'};
     case 'completed': return {text: '연구 실행을 마쳤습니다.', kind: 'notice'};
     case 'budget_exhausted': return {text: runBudgetText(run), kind: 'warning'};
     case 'cancelled': return {text: '실행을 중단했습니다. 지금까지의 단계 기록은 남아 있습니다.', kind: 'notice'};
@@ -1046,6 +1076,7 @@ function runDetailHtml(ctx, data) {
   const busy = !!run.busy;
   const terminal = RUN_TERMINAL.includes(status);
   const reviewing = status === 'awaiting_review';
+  const awaitingConsent = status === 'awaiting_consent';
   const problems = arr(state.problems);
   const methods = arr(state.methods);
   const contributions = arr(state.contributions);
@@ -1058,15 +1089,16 @@ function runDetailHtml(ctx, data) {
   for (const s of steps) if (iteration === undefined || s.iteration === iteration) lastByStage.set(s.stage, s);
   const stepper = STAGES.map(([key, label]) => {
     const last = lastByStage.get(key);
-    const cls = !last ? 'pending' : last.status === 'failed' ? 'failed' : last.status === 'running' ? 'running' : 'done';
+    const cls = !last || last.status === 'awaiting_consent' ? 'pending' : last.status === 'failed' ? 'failed' : last.status === 'running' ? 'running' : 'done';
     return `<li class="step ${cls}"><span class="step-dot" aria-hidden="true"></span>${esc(label)}</li>`;
   }).join('');
   const progress = runProgressText(run);
   const notices = [status === 'budget_exhausted' ? runBudgetText(run) : '', run.runtime_warning || '']
     .filter(Boolean).map(text => `<div class="notice warning">${esc(text)}</div>`).join('');
+  const consentNotice = awaitingConsent ? `<div class="notice warning"><strong>AI 목적지가 바뀌었습니다.</strong> 이전 승인은 이 목적지에 적용되지 않습니다. 새로 만들 미리보기를 확인하고 승인하면 이 실행의 중단된 단계를 이어갑니다.<div class="actions"><button type="button" class="primary" data-run-consent>새 미리보기 확인 후 승인</button></div></div>` : '';
   const controls = `<div class="toolbar">
-      <button type="button" class="secondary" data-run-step ${terminal || reviewing || busy ? 'disabled' : ''}>다음 단계</button>
-      <button type="button" class="secondary" data-run-advance ${terminal || reviewing || busy ? 'disabled' : ''}>검토 지점까지 실행</button>
+      <button type="button" class="secondary" data-run-step ${terminal || reviewing || awaitingConsent || busy ? 'disabled' : ''}>다음 단계</button>
+      <button type="button" class="secondary" data-run-advance ${terminal || reviewing || awaitingConsent || busy ? 'disabled' : ''}>검토 지점까지 실행</button>
       <button type="button" class="danger" data-run-cancel ${terminal ? 'disabled' : ''}>중단</button></div>`;
   const review = reviewing ? `<div class="notice warning"><strong>검토 지점입니다.</strong> 아래 자기 점검과 약점을 보고 방향을 정하세요. 자기 점검은 같은 모델이 쓴 평가이며 참신성을 판정하지 않습니다.</div>
       <div class="form-group"><label class="label" for="run-feedback">검토 메모 <span class="muted">선택</span></label><textarea id="run-feedback" maxlength="2000"></textarea></div>
@@ -1113,6 +1145,7 @@ function runDetailHtml(ctx, data) {
       <p class="help"><span class="pill">${esc(runStatusLabel(run))}</span> · 반복 ${esc(run.iteration ?? state.iteration ?? '-')}/${esc(run.max_iterations ?? run.config?.max_iterations ?? '-')} · ${esc(fmtDate(run.created_at))}</p>
       ${progress ? `<p class="run-progress" data-run-progress>${esc(progress)}</p>` : ''}</div></div>
       ${notices}
+      ${consentNotice}
       <ol class="stepper" aria-label="단계">${stepper}</ol>
       ${controls}${review}</section>
     <section class="card card-pad" style="margin-top:16px"><h2 class="section-title">근거 카드</h2>${evidenceHtml}</section>
@@ -1132,6 +1165,32 @@ async function runAction(ctx, e) {
   const button = e.target.closest('button');
   if (!runId || !button || button.disabled) return;
   const base = `/api/research-runs/${enc(runId)}`;
+  if (button.hasAttribute('data-run-consent')) {
+    detail.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    try {
+      const pending = await ctx.post(base + '/consent-preview', {});
+      const shown = pending.preview || {};
+      const ok = await confirmDialog(ctx, {
+        title: '연구 실행의 새 목적지 승인',
+        lead: (shown.external ? externalLead(shown) : localLead(shown)) +
+          `<p class="help">데이터 정책</p><p class="text-output">${esc(pending.policy || '')}</p>`,
+        shown,
+        confirmText: '이 목적지로 승인',
+      });
+      if (!ok) {
+        ctx.notify('승인을 취소했습니다. 이 실행은 전송 없이 대기합니다.');
+        return;
+      }
+      await ctx.post(base + '/approve-destination', {preview_hash: shown.preview_hash});
+      const action = pending.mode === 'advance' ? 'advance' : 'step';
+      ctx.notify('새 목적지를 승인했습니다. 같은 실행을 이어갑니다.');
+      await ctx.post(base + '/' + action, {});
+    } finally {
+      await showRunDetail(ctx, runId).catch(() => {});
+      await loadRuns(ctx).catch(() => {});
+    }
+    return;
+  }
   let path = null;
   let body = {};
   let busy = '';

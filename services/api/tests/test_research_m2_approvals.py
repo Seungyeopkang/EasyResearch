@@ -161,6 +161,48 @@ class ResearchM2ApprovalTests(unittest.TestCase):
         self.assertEqual(replay.json()["status"], "consumed")
         self.assertNotIn("data", replay.json())
 
+    def test_local_scope_distinguishes_identical_empty_search_results(self):
+        data = {"untrusted_content": []}
+        base = {"tool": "list_library_papers", "data": data}
+        first = self.create(payload={**base, "local_scope": {"q": "first title"}})
+        second = self.create(payload={**base, "local_scope": {"q": "second title"}})
+        self.assertEqual(first, self.create(payload={**base, "local_scope": {"q": "first title"}}))
+        self.assertNotEqual(first, second)
+        self.assertNotIn("first title", self.client.get("/api/research-approvals").text)
+        preview = self.details(first)
+        self.assertEqual(preview["local_scope"], {"q": "first title"})
+        self.assertEqual(json.loads(preview["preview"]), data)
+        self.assertEqual(self.decide(second, preview["hash"]).status_code, 409)
+        self.assertEqual(self.decide(first, preview["hash"]).status_code, 200)
+        self.assertEqual(self.redeem(first).json()["data"], data)
+        self.assertNotIn("local_scope", self.details(first))
+
+    def test_public_arxiv_import_only_downloads_the_exact_approved_identifier(self):
+        created = self.client.post("/api/research-cycles", headers=self.headers, json={
+            "topic": "Synthetic public import cycle", "operation_id": "public-import-test",
+        })
+        created.raise_for_status()
+        payload = {"cycle_id": created.json()["cycle"]["id"], "identifier": "2305.16843v1",
+                   "title": "Paper import approval fixture"}
+        with patch.object(research_approvals.search_import, "import_approved_arxiv",
+                          return_value={"status": "imported", "paper_id": "paper-test"}) as import_pdf:
+            request_id = self.create("import_public_arxiv", payload)
+            item = self.details(request_id)
+            self.assertEqual(item["destination"], "https://arxiv.org/pdf/2305.16843v1")
+            self.assertEqual(self.redeem(request_id).json()["status"], "approval_required")
+            self.assertEqual(self.redeem(request_id, owner=OTHER_OWNER).status_code, 404)
+            import_pdf.assert_not_called()
+            self.assertEqual(self.decide(request_id, item["hash"]).status_code, 200)
+            self.assertEqual(self.redeem(request_id).json()["data"]["paper_id"], "paper-test")
+            self.assertEqual(self.redeem(request_id).json()["status"], "consumed")
+            import_pdf.assert_called_once_with(**payload)
+
+        invalid = self.client.post("/api/research-approvals", headers=self.headers, json={
+            "action": "import_public_arxiv", "owner": OWNER,
+            "payload": {**payload, "identifier": "https://127.0.0.1/file.pdf"},
+        })
+        self.assertEqual(invalid.status_code, 422)
+
     def test_mismatched_origin_and_denial_never_release_data(self):
         request_id = self.create()
         digest = self.details(request_id)["hash"]

@@ -13,7 +13,7 @@ from typing import Any, Literal, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import research_literature, scholarly, storage
+from . import research_literature, scholarly, search_import, storage
 
 
 router = APIRouter(prefix="/api/research-approvals")
@@ -26,7 +26,7 @@ _requests = {}
 
 class RequestIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["claude_export", "search_literature", "get_related"]
+    action: Literal["claude_export", "search_literature", "get_related", "import_public_arxiv"]
     payload: dict[str, Any]
     owner: str = Field(pattern=r"^[0-9a-f]{64}$")
 
@@ -57,6 +57,7 @@ class Transfer:
     expires: float
     status: str = "approval_required"
     search_proof: Optional[dict] = None
+    local_scope: Optional[dict] = None
 
 
 def _sha(text):
@@ -86,6 +87,7 @@ def _expire(now):
         elif item.expires <= now and item.status in {"approval_required", "approved"}:
             item.status = "expired"
             item.preview = item.execution = ""
+            item.local_scope = None
 
 
 def clear_workspace():
@@ -124,10 +126,24 @@ def completed_search_proofs(request_ids, owner, *, created_after=None):
 def _prepare(body):
     if body.action == "claude_export":
         tool = body.payload.get("tool")
-        if (set(body.payload) != {"tool", "data"} or not isinstance(tool, str)
+        if (not {"tool", "data"} <= body.payload.keys() <= {"tool", "data", "local_scope"} or not isinstance(tool, str)
                 or not tool.isascii() or not tool.replace("_", "").isalnum() or len(tool) > 80):
             raise HTTPException(422, "Claude로 보낼 데이터와 도구 이름이 필요합니다.")
         return tool, "Claude Code (Anthropic)", body.payload["data"], None
+    if body.action == "import_public_arxiv":
+        args = body.payload
+        identifier, title, cycle_id = args.get("identifier"), args.get("title"), args.get("cycle_id")
+        if (set(args) != {"identifier", "title", "cycle_id"}
+                or not isinstance(identifier, str) or not search_import._ARXIV_BARE.fullmatch(identifier)
+                or not isinstance(title, str) or not title.strip() or len(title) > 500
+                or not isinstance(cycle_id, str) or not 1 <= len(cycle_id) <= 128):
+            raise ValueError("Invalid public PDF request")
+        with storage.transaction() as con:
+            exists = con.execute("SELECT 1 FROM research_cycles WHERE id=?", (cycle_id,)).fetchone()
+        if exists is None:
+            raise HTTPException(404, "연구 주기를 찾을 수 없습니다.")
+        url = "https://arxiv.org/pdf/" + identifier
+        return body.action, url, {"method": "GET", "url": url, "local_import": args}, args
     preview = research_literature.request_preview(body.action, body.payload)
     return body.action, preview["destination"], {
         "method": "GET", "url": preview["destination"], "body": preview["payload"],
@@ -143,11 +159,19 @@ def _canonical(payload):
 def request_transfer(body: RequestIn):
     try:
         tool, destination, payload, parameters = _prepare(body)
+        local_scope = body.payload.get("local_scope") if body.action == "claude_export" else None
+        if local_scope is not None and (not isinstance(local_scope, dict) or len(local_scope) > 4
+                or any(key not in {"q", "status", "paper_id"} or not isinstance(value, str) or len(value) > 500
+                       for key, value in local_scope.items())):
+            raise HTTPException(422, "로컬 요청 범위를 확인할 수 없습니다.")
         preview = _canonical(payload)
         execution = _canonical(parameters) if parameters is not None else ""
         if len(preview.encode("utf-8")) > MAX_PAYLOAD_BYTES:
             raise HTTPException(413, "전송 자료가 너무 큽니다. 범위를 줄여 다시 요청하세요.")
-        digest = _sha(_canonical([body.action, tool, destination, preview]))
+        committed = [body.action, tool, destination, preview]
+        if local_scope is not None:
+            committed.append(local_scope)
+        digest = _sha(_canonical(committed))
     except (ValueError, TypeError, RecursionError) as error:
         raise HTTPException(422, "전송 자료 형식을 확인할 수 없습니다.") from error
     workspace = str(storage.data_dir())
@@ -167,7 +191,7 @@ def request_transfer(body: RequestIn):
                     del _requests[request_id]
                     break
         item = Transfer(storage.new_id(), workspace, owner_hash, body.action, tool, destination,
-                        preview, digest, execution, now, now + TTL_SECONDS)
+                        preview, digest, execution, now, now + TTL_SECONDS, local_scope=local_scope)
         _requests[item.request_id] = item
         return _receipt(item)
 
@@ -190,6 +214,8 @@ def transfer_preview(request_id: str):
         result = _metadata(item)
         if item.status in {"approval_required", "approved"}:
             result.update({"preview": item.preview, "hash": item.digest})
+            if item.local_scope:
+                result["local_scope"] = item.local_scope
         return result
 
 
@@ -203,6 +229,7 @@ def decide_transfer(request_id: str, body: DecisionIn):
         item.status = "approved" if body.decision == "approve" else "denied"
         if item.status == "denied":
             item.preview = item.execution = ""
+            item.local_scope = None
         return _receipt(item)
 
 
@@ -218,13 +245,17 @@ def redeem_transfer(request_id: str, body: RedeemIn):
         action, saved_preview, execution = item.action, item.preview, item.execution
         item.status = "consumed" if action == "claude_export" else "running"
         item.preview = item.execution = ""
+        item.local_scope = None
     if action == "claude_export":
         return {"request_id": request_id, "status": "approved", "data": json.loads(saved_preview)}
     proof = None
     try:
         # The provider sees only the parameters committed at preview time.
         parameters = json.loads(execution)
-        result = research_literature.execute(action, parameters)
+        if action == "import_public_arxiv":
+            result = search_import.import_approved_arxiv(**parameters)
+        else:
+            result = research_literature.execute(action, parameters)
         if action == "search_literature" and result.get("status") == "ok" and result.get("provider") == "openalex":
             proof = {
                 "request_id": request_id,

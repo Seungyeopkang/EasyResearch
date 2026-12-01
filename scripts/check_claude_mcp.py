@@ -2,15 +2,19 @@
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
 import queue
 import re
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import threading
 import urllib.request
+import uuid
+from contextlib import closing
 from pathlib import Path
 
 from mcp import ClientSession, StdioServerParameters
@@ -52,6 +56,45 @@ def local_decision(port, request_id, decision):
     return preview
 
 
+def seed_experiment_plan_checkpoint(data_dir, cycle_id):
+    """Move a synthetic managed cycle to a verified-plan checkpoint for MCP validation."""
+    database = Path(data_dir) / "library.sqlite3"
+    with closing(sqlite3.connect(str(database))) as con:
+        con.row_factory = sqlite3.Row
+        cycle = con.execute("SELECT * FROM research_cycles WHERE id=?", (cycle_id,)).fetchone()
+        state_row = con.execute(
+            "SELECT artifact_json FROM cycle_events WHERE cycle_id=? AND kind='workflow_v1' "
+            "ORDER BY revision DESC LIMIT 1", (cycle_id,),
+        ).fetchone()
+        if cycle is None or state_row is None:
+            raise RuntimeError("Synthetic managed cycle checkpoint was not available")
+        state = json.loads(state_row["artifact_json"])
+        claim = "A synthetic plan claim is verified for local MCP contract validation."
+        state.update({"stage": "experiment_plan", "phase": "ready", "status": "ready",
+                      "verified_hypothesis_id": "synthetic-mcp-plan-hypothesis"})
+        state.setdefault("artifacts", {})["hypotheses"] = [{
+            "hypothesis_id": "synthetic-mcp-plan-hypothesis", "claim": claim,
+            "evidence_ids": ["synthetic-mcp-evidence"], "metric": "accuracy", "threshold": 0.75,
+        }]
+        revision = int(cycle["revision"]) + 1
+        state["revision"] = revision
+        operation_id = "mcp-synthetic-plan-checkpoint"
+        digest = hashlib.sha256(operation_id.encode("utf-8")).hexdigest()
+        state_json = json.dumps(state, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        con.execute(
+            "INSERT INTO cycle_events(id,cycle_id,operation_id,request_hash,revision,stage,kind,artifact_json,status) "
+            "VALUES(?,?,?,?,?,?,?,?,?)",
+            (str(uuid.uuid4()), cycle_id, operation_id, "workflow_v1:" + digest, revision,
+             "experiment_plan", "workflow_v1", state_json, "recorded"),
+        )
+        con.execute(
+            "UPDATE research_cycles SET current_stage=?,status='active',revision=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+            ("experiment_plan", revision, cycle_id),
+        )
+        con.commit()
+    return claim, revision
+
+
 async def redeem(session, request_id):
     result = await session.call_tool("approval_status", {"request_id": request_id})
     if result.isError:
@@ -59,7 +102,7 @@ async def redeem(session, request_id):
     return json.loads(result.content[0].text)
 
 
-async def check_tools(port, scope, paper_id):
+async def check_tools(port, scope, paper_id, data_dir):
     params = StdioServerParameters(
         command=sys.executable,
         args=["-B", str(ROOT / "services/mcp/easyresearch_mcp.py"), "--project"],
@@ -79,15 +122,21 @@ async def check_tools(port, scope, paper_id):
                 "failure_ledger_append", "lessons_read", "lessons_append", "gate_policy_get",
                 "experiment_plan_get", "experiment_plan_save", "research_workflow_get", "research_workflow_action",
                 "research_approved_guidance", "research_improvement_propose",
-                "research_experiment_runs_get",
+                "research_experiment_runs_get", "research_verification_preview",
+                "research_experiment_plan_contract",
+                "research_experiment_status", "research_experiment_start", "research_import_public_arxiv",
             }
-            if len(tools) != 35 or len(reads) != 12 or len(writes) != 23 or not expected_project <= names:
-                raise RuntimeError("Unexpected MCP tool inventory")
+            missing = expected_project - names
+            if (len(tools), len(reads), len(writes)) != (40, 14, 26) or missing:
+                raise RuntimeError(f"Unexpected MCP tool inventory: {len(tools)} tools, "
+                                   f"{len(reads)} read-only, {len(writes)} stateful, missing {sorted(missing)}")
             if not any(tool.name == "get_page_text" and tool.outputSchema for tool in reads):
                 raise RuntimeError("Missing page-text output schema")
             approval_tool = next((tool for tool in tools if tool.name == "approval_status"), None)
             if approval_tool is None or approval_tool.annotations.readOnlyHint is not False:
                 raise RuntimeError("Approval redemption must be marked as a stateful action")
+            if not any(tool.name == "research_verification_preview" for tool in writes):
+                raise RuntimeError("Verification preview creates an approval request and must be marked stateful")
             guidance = await session.call_tool("research_approved_guidance")
             if guidance.isError or json.loads(guidance.content[0].text) != {"items": []}:
                 raise RuntimeError("A new workspace must return no active guidance or transfer approval")
@@ -125,6 +174,22 @@ async def check_tools(port, scope, paper_id):
             second_result = await redeem(session, pending["request_id"])
             if second_result.get("status") == "approved" or "data" in second_result:
                 raise RuntimeError("Approved snapshot was released more than once")
+
+            empty_searches = {}
+            for query in ("synthetic absent title alpha", "synthetic absent title beta"):
+                missing_result = await session.call_tool("list_library_papers", {"q": query})
+                missing_receipt = json.loads(missing_result.content[0].text)
+                if missing_result.isError or missing_receipt.get("status") != "approval_required":
+                    raise RuntimeError("Scoped library lookup did not require local approval")
+                empty_searches[query] = missing_receipt["request_id"]
+            if len(set(empty_searches.values())) != len(empty_searches):
+                raise RuntimeError("Different lookup scopes shared an approval request")
+            for query, identifier in empty_searches.items():
+                scoped_preview = local_decision(port, identifier, "approve")
+                if scoped_preview.get("local_scope") != {"q": query}:
+                    raise RuntimeError("Scope was missing from the local preview")
+                if (await redeem(session, identifier)).get("data") != json.loads(scoped_preview["preview"]):
+                    raise RuntimeError("Scoped lookup changed the approved response data")
 
             created = await session.call_tool("research_cycle_create", {
                 "topic": "Synthetic resumable cycle", "operation_id": "mcp-smoke-cycle-create",
@@ -185,6 +250,97 @@ async def check_tools(port, scope, paper_id):
             })
             if decision["state"]["stage"] != "literature_search":
                 raise RuntimeError("Local approval did not advance the resumed workflow")
+
+            claim, contract_revision = seed_experiment_plan_checkpoint(data_dir, managed_id)
+            contract_before = api_json(port, "/api/research-approvals")["requests"]
+            contract_result = await session.call_tool("research_experiment_plan_contract", {
+                "cycle_id": managed_id,
+            })
+            if contract_result.isError:
+                raise RuntimeError("MCP experiment plan contract discovery failed")
+            contract = json.loads(contract_result.content[0].text)
+            api_contract = api_json(port, path + "/experiment-plan-contract")
+            expected_contract_keys = {
+                "plan_schema", "plan_max_bytes", "workflow_action_schema", "submission",
+                "plan_fields_by_track", "track_rules", "lock", "academic_iteration", "reproduction_method",
+                "local_training_runtime", "training_protocol",
+            }
+            if (set(contract) != expected_contract_keys or contract != api_contract
+                    or contract["submission"].get("mcp_tool") != "research_workflow_action"
+                    or contract["academic_iteration"].get("report_field") != "next_experiment"
+                    or contract["academic_iteration"].get("withdraw_before_lock") != {"return_to_report": True}
+                    or "artifact" not in contract["submission"].get("required_arguments", [])
+                    or contract["lock"].get("requires_local_approval") is not True
+                    or contract["reproduction_method"].get("input_values_included") is not False):
+                raise RuntimeError("MCP did not return the authoritative local experiment plan contract")
+            required_fields = set(contract["plan_schema"].get("required", []))
+            if not {"hypothesis", "baseline", "metrics", "data", "expected_results", "failure_criteria"} <= required_fields:
+                raise RuntimeError("Experiment plan discovery omitted required server fields")
+            plan_fields = contract["plan_fields_by_track"]
+            academic = plan_fields.get("academic", {})
+            reproduction = plan_fields.get("reproduction", {})
+            if (set(academic.get("required", [])) != {f"plan.{field}" for field in required_fields}
+                    or academic.get("optional") != ["plan.execution"]
+                    or "plan.hypothesis" in reproduction.get("required", [])
+                    or set(reproduction.get("server_supplied", [])) != {"plan.hypothesis", "plan.execution"}):
+                raise RuntimeError("Track-specific contract did not identify server-supplied reproduction fields")
+            encoded_contract = json.dumps(contract, ensure_ascii=False)
+            if claim in encoded_contract or "Synthetic managed cycle" in encoded_contract:
+                raise RuntimeError("Experiment plan discovery exposed saved user research content")
+            if api_json(port, "/api/research-approvals")["requests"] != contract_before:
+                raise RuntimeError("Static experiment plan discovery unexpectedly created a transfer approval")
+
+            invalid = await session.call_tool("research_workflow_action", {
+                "cycle_id": managed_id, "action": "submit", "operation_id": "mcp-invalid-plan",
+                "expected_revision": contract_revision,
+                "artifact": {"plan": {
+                    "hypothesis": claim, "baseline": "Compare with the unchanged synthetic baseline.",
+                    "metrics": ["accuracy"], "data": "Use the fixed synthetic fixture.",
+                }},
+            })
+            if invalid.isError:
+                raise RuntimeError("Invalid experiment plan was not returned as a structured MCP issue")
+            invalid_receipt = json.loads(invalid.content[0].text)
+            if (invalid_receipt.get("status") != "invalid"
+                    or invalid_receipt.get("code") != "experiment_plan_invalid"
+                    or not invalid_receipt.get("issues")
+                    or any(not isinstance(issue.get("path"), list) for issue in invalid_receipt["issues"])):
+                raise RuntimeError("MCP experiment plan validation did not identify fields to fix")
+            after_invalid = api_json(port, path)["state"]
+            if after_invalid["revision"] != contract_revision or after_invalid["stage"] != "experiment_plan":
+                raise RuntimeError("A rejected plan changed the saved workflow checkpoint")
+
+            valid_plan = {
+                "hypothesis": claim, "baseline": "Compare with the unchanged synthetic baseline.",
+                "metrics": ["accuracy"], "data": "Use the fixed synthetic fixture.",
+                "expected_results": "Accuracy remains within the expected synthetic range.",
+                "failure_criteria": "Reject if measured accuracy falls below the declared threshold.",
+            }
+            accepted = await session.call_tool("research_workflow_action", {
+                "cycle_id": managed_id, "action": "submit", "operation_id": "mcp-valid-plan",
+                "expected_revision": contract_revision, "artifact": {"plan": valid_plan},
+            })
+            if accepted.isError:
+                raise RuntimeError("A corrected experiment plan could not advance to local approval")
+            accepted_receipt = json.loads(accepted.content[0].text)
+            if (accepted_receipt.get("status") != "saved"
+                    or accepted_receipt.get("phase") != "awaiting_approval"
+                    or accepted_receipt.get("stage") != "experiment_plan"
+                    or accepted_receipt.get("next_action", {}).get("kind") != "approval"
+                    or accepted_receipt.get("next_action", {}).get("actor") != "user"):
+                raise RuntimeError("Valid plan did not stop at the local experiment-plan approval gate")
+            awaiting = api_json(port, path)["state"]
+            if (awaiting["revision"] != contract_revision + 1
+                    or awaiting["pending"]["kind"] != "experiment_plan_lock"):
+                raise RuntimeError("Valid plan did not create the expected local lock preview")
+            locked_decision = api_json(port, path + "/decision", {
+                "operation_id": "mcp-valid-plan-approve", "expected_revision": awaiting["revision"],
+                "decision": "approve", "hash": awaiting["pending"]["hash"],
+            })
+            locked_plan = api_json(port, f"/api/research-cycles/{managed_id}/experiment-plan")["plan"]
+            if (locked_decision["state"]["stage"] != "report" or not locked_plan["locked"]
+                    or locked_plan["plan"] != valid_plan):
+                raise RuntimeError("Local approval did not lock the corrected experiment plan")
 
             cpu_cycle = api_json(port, "/api/research-cycles", {
                 "topic": "Synthetic M5 CPU smoke", "operation_id": "mcp-m5-cycle",
@@ -273,7 +429,7 @@ def main():
                     raise RuntimeError("Synthetic API did not start")
                 scope = api_json(port, "/api/health")["workspace_scope"]
                 paper_id = api_json(port, "/api/papers", {"title": TITLE})["id"]
-                asyncio.run(asyncio.wait_for(check_tools(port, scope, paper_id), timeout=30))
+                asyncio.run(asyncio.wait_for(check_tools(port, scope, paper_id, data_dir), timeout=30))
                 saved = api_json(port, f"/api/papers/{paper_id}/profile")["profile"]
                 if (saved["origin"], saved["status"], saved["data"]["summary"]) != ("agent", "draft", SUMMARY):
                     raise RuntimeError("The profile was not recorded as an agent draft")

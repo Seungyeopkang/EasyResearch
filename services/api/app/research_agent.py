@@ -144,6 +144,10 @@ class RunCreateIn(RunConfigIn):
     preview_hash: Optional[str] = None
 
 
+class RunConsentIn(BaseModel):
+    preview_hash: str = Field(min_length=64, max_length=64)
+
+
 class FeedbackIn(BaseModel):
     note: str = Field(default="", max_length=2000)
     focus_problem: Optional[int] = Field(default=None, ge=0, le=1000)
@@ -675,14 +679,17 @@ def _critique_messages(topic: str, problems, methods, contributions, cards) -> L
 
 
 def _policy_text(first: Dict[str, Any], seed_count: int) -> str:
-    where = ("외부 서버(%s)로 전송됩니다" % first["host"]) if first["external"] \
-        else ("이 PC의 로컬 서버(%s)로만 전송됩니다" % first["host"])
-    return ("보내는 내용: 연구 주제, 검색어, 공개 학술 검색(OpenAlex)에서 받은 논문의 제목·연도·초록, "
-            "선택한 시드 논문(%d편)의 제목·연도·초록·정리 요약, 연구자가 입력한 피드백, "
-            "앞 단계에서 만든 문제·방법·기여 초안과 근거 발췌(공개 초록 문장). "
+    destination = first.get("destination") or first.get("host") or "설정한 AI 서버"
+    where = ("외부 서버(AI: %s)" % destination) if first["external"] \
+        else ("설정한 이 PC의 로컬 AI 서버(%s)" % destination)
+    return ("AI 단계의 목적지: %s. AI에 보내는 내용은 연구 주제·검색어, 공개 학술 검색 결과의 제목·연도·초록, "
+            "선택한 시드 논문(%d편)의 제목·연도·초록·정리 요약, 연구자가 입력한 피드백, 앞 단계에서 만든 "
+            "문제·방법·기여 초안과 공개 초록의 근거 발췌입니다. "
+            "별도 문헌 검색 단계에서는 검색어가 OpenAlex 공개 API로 전송되고, 공개 논문 정보를 받아옵니다. "
             "보내지 않는 내용: 개인 메모, 발췌 메모, 다른 채팅과 다른 연구 실행의 내용, 원본 PDF 전문. "
-            "%s. 승인하면 이 실행의 모든 AI 단계가 이 범위 안에서 전송되며, 단계마다 실제로 보낸 프롬프트의 해시를 "
-            "단계 기록에 남깁니다." % (seed_count, where))
+            "승인하면 AI 단계의 프롬프트가 위 AI 목적지로 전송되며, 단계 기록에는 실제 프롬프트의 해시를 남깁니다. "
+            "제공자, 서버 주소 또는 모델이 바뀌면 실행이 멈추고 새 미리보기와 승인이 필요합니다."
+            % (where, seed_count))
 
 
 def _prepare_run(payload: RunConfigIn) -> Dict[str, Any]:
@@ -692,17 +699,19 @@ def _prepare_run(payload: RunConfigIn) -> Dict[str, Any]:
             _require_project(con, cfg["project_id"])
         snapshot = _seed_snapshot(con, cfg["seed_paper_ids"])
     messages = _plan_messages(cfg["topic"], snapshot, 1, None, _budget())
-    first = llm.preview(messages, purpose=PLAN_PURPOSE, json_output=True)
+    config = llm.get_config()
+    first = llm.preview(messages, purpose=PLAN_PURPOSE, json_output=True, config=config)
     preview_hash = _canon_hash({"config": cfg, "first_prompt": first["preview_hash"]})
-    return {"config": cfg, "snapshot": snapshot, "first": first, "preview_hash": preview_hash,
+    return {"config": cfg, "llm_destination": first["destination_hash"],
+            "snapshot": snapshot, "first": first, "preview_hash": preview_hash,
             "policy": _policy_text(first, len(snapshot))}
 
 
-def _initial_state(snapshot, approved_hash: str) -> Dict[str, Any]:
+def _initial_state(snapshot, approved_hash: str, approved_destination: Optional[str] = None) -> Dict[str, Any]:
     return {"iteration": 1, "stage_index": 0, "queries": [], "used_queries": [], "candidates": [],
             "evidence": [], "problems": [], "methods": [], "contributions": [], "critique": None,
             "carry": None, "history": [], "llm_calls": 0, "elapsed_seconds": 0, "seed_snapshot": snapshot,
-            "approved_hash": approved_hash}
+            "approved_hash": approved_hash, "approved_destination": approved_destination}
 
 
 # ---- research loop: stage functions ---------------------------------------
@@ -773,6 +782,14 @@ class _StopRun(Exception):
         self.reason, self.message = reason, message
 
 
+class _ConsentRequired(Exception):
+    """A research stage is paused before sending to a destination the run has not approved."""
+
+    def __init__(self, preview: Dict[str, Any]):
+        super().__init__("AI 목적지가 바뀌어 새 승인이 필요합니다.")
+        self.preview = preview
+
+
 class _StepContext:
     """One stage attempt. Counts every LLM call in state and records the hash of the exact prompt."""
 
@@ -811,12 +828,21 @@ class _StepContext:
 
     def ask(self, messages: List[Dict[str, str]], purpose: str, max_tokens: int = 2000,
             validate: Optional[Callable[[Dict[str, Any]], None]] = None) -> Dict[str, Any]:
-        current = list(messages)
+        # A change during a retry can interrupt its corrective prompt. Resume the
+        # exact messages the user saw, including that correction.
+        approved_prompt = self.state.pop("approved_prompt", None)
+        current = list(approved_prompt["messages"] if approved_prompt and approved_prompt["purpose"] == purpose else messages)
         retried = reasked = False
         replay_checked = False
         while True:
             self.check_stop()
-            shown = llm.preview(current, purpose=purpose, json_output=True)
+            # Freeze one config snapshot across preview and send. If settings change after
+            # this point, this call still goes only to the destination just checked here.
+            call_config = llm.get_config()
+            shown = llm.preview(current, purpose=purpose, json_output=True, config=call_config)
+            if shown["destination_hash"] != self.state.get("approved_destination"):
+                self.prompt_hash = shown["preview_hash"]
+                raise _ConsentRequired(shown)
             if self.prompt_hash is None:
                 self.prompt_hash = shown["preview_hash"]
             text: Optional[str] = None
@@ -836,7 +862,8 @@ class _StepContext:
                 try:
                     result = llm.complete(current, purpose=purpose, preview_hash=shown["preview_hash"],
                                           json_output=True, max_tokens=max_tokens,
-                                          schema=STAGE_SCHEMAS.get(purpose), should_stop=self.should_stop)
+                                          schema=STAGE_SCHEMAS.get(purpose), should_stop=self.should_stop,
+                                          config=call_config)
                 except llm.LLMError as exc:
                     self.attempts.append({"error": exc.code, "status": exc.status})
                     if exc.code == "stopped":
@@ -1317,7 +1344,7 @@ class _RunWorker:
             for _ in range(200):
                 if self.cancel.is_set():
                     break
-                status = _execute_step(self.run_id, self.cancel)
+                status = _execute_step(self.run_id, self.cancel, consent_mode=self.mode)
                 if self.mode == "step" or status != "ready":
                     break
         except Exception as exc:  # engine bug: never leave the run stuck
@@ -1367,6 +1394,23 @@ def _save_guarded(run_id: str, status: str, state: Dict[str, Any]) -> bool:
         cursor = con.execute("UPDATE research_runs SET status=?, state_json=?, updated_at=CURRENT_TIMESTAMP "
                              "WHERE id=? AND status <> 'cancelled'", (status, _dumps(state), run_id))
         return cursor.rowcount == 1
+
+
+def _pause_for_consent(run_id: str, step_id: int, state: Dict[str, Any], preview: Dict[str, Any],
+                       mode: str, model: Optional[str], prompt_hash: Optional[str]) -> bool:
+    """Atomically preserve the unsent preview and pause unless cancellation won the race."""
+    state["pending_consent"] = {"preview": preview, "policy": _policy_text(preview, len(state.get("seed_snapshot", []))),
+                                "mode": mode}
+    with storage.transaction() as con:
+        cursor = con.execute("UPDATE research_runs SET status='awaiting_consent', state_json=?, "
+                             "updated_at=CURRENT_TIMESTAMP WHERE id=? AND status <> 'cancelled'",
+                             (_dumps(state), run_id))
+        status = "awaiting_consent" if cursor.rowcount == 1 else "cancelled"
+        error = "AI 목적지가 바뀌어 새 승인이 필요합니다." if status == "awaiting_consent" else CANCELLED_ERROR
+        con.execute("UPDATE research_steps SET status=?, error=?, model=?, prompt_hash=?, "
+                    "finished_at=CURRENT_TIMESTAMP WHERE id=?",
+                    (status, error, model, prompt_hash, step_id))
+        return status == "awaiting_consent"
 
 
 def _load_run(con, run_id: str):
@@ -1427,7 +1471,7 @@ def _budget_stop(run_id: str, state: Dict[str, Any], reason: str) -> str:
     return "cancelled"
 
 
-def _execute_step(run_id: str, cancel: Optional[threading.Event] = None) -> str:
+def _execute_step(run_id: str, cancel: Optional[threading.Event] = None, consent_mode: str = "step") -> str:
     """Run the next stage once. Returns the resulting run status."""
     cancel = cancel or threading.Event()
     with _run_lock(run_id):
@@ -1457,6 +1501,12 @@ def _execute_step(run_id: str, cancel: Optional[threading.Event] = None) -> str:
     ctx = _StepContext(run_id, step_id, stage, state, cfg, cancel, time.monotonic())
     try:
         output = STAGE_FUNCS[stage](ctx, cfg, state)
+    except _ConsentRequired as required:
+        _elapsed(state, ctx.started)
+        if _pause_for_consent(run_id, step_id, state, required.preview, consent_mode,
+                              ctx.model, ctx.prompt_hash):
+            return "awaiting_consent"
+        return "cancelled"
     except _StopRun as stop:
         _elapsed(state, ctx.started)
         if stop.reason == "cancelled":
@@ -1555,13 +1605,68 @@ def create_research_run(payload: RunCreateIn):
             raise _conflict("보낼 내용이 미리보기와 다릅니다. 다시 미리보기를 확인해 주세요.")
     cfg = bundle["config"]
     run_id = storage.new_id()
-    state = _initial_state(bundle["snapshot"], bundle["preview_hash"])
+    state = _initial_state(bundle["snapshot"], bundle["preview_hash"], bundle["llm_destination"])
     with storage.transaction() as con:
         if cfg["project_id"]:
             _require_project(con, cfg["project_id"])
         con.execute("INSERT INTO research_runs(id,project_id,topic,status,config_json,state_json) VALUES(?,?,?,?,?,?)",
                     (run_id, cfg["project_id"], cfg["topic"], "ready", _dumps(cfg), _dumps(state)))
         return _run_detail(con, run_id)
+
+
+@router.post("/api/research-runs/{run_id}/consent-preview")
+def preview_run_consent(run_id: str):
+    with _run_lock(run_id):
+        with storage.transaction() as con:
+            row = _load_run(con, run_id)
+            if row["status"] != "awaiting_consent":
+                raise HTTPException(409, {"code": "consent_not_required", "message": "새 승인이 필요한 실행이 아닙니다."})
+            state = json.loads(row["state_json"])
+            pending = state.get("pending_consent")
+            if not isinstance(pending, dict) or not isinstance(pending.get("preview"), dict):
+                raise HTTPException(409, {"code": "consent_preview_missing", "message": "미리보기를 다시 만들 수 없습니다. 단계를 다시 실행하세요."})
+            messages = pending["preview"].get("messages")
+            purpose = pending["preview"].get("purpose")
+            if not isinstance(messages, list) or not isinstance(purpose, str):
+                raise HTTPException(409, {"code": "consent_preview_missing", "message": "미리보기를 다시 만들 수 없습니다. 단계를 다시 실행하세요."})
+            config = llm.get_config()
+            shown = run_llm(lambda: llm.preview(messages, purpose=purpose, json_output=True, config=config))
+            policy = _policy_text(shown, len(state.get("seed_snapshot", [])))
+            pending.update({"preview": shown, "policy": policy})
+            state["pending_consent"] = pending
+            _write_run(con, run_id, "awaiting_consent", state)
+            return {"preview": shown, "policy": policy, "mode": pending.get("mode", "step")}
+
+
+@router.post("/api/research-runs/{run_id}/approve-destination")
+def approve_run_destination(run_id: str, payload: RunConsentIn):
+    with _run_lock(run_id):
+        with storage.transaction() as con:
+            row = _load_run(con, run_id)
+            if row["status"] != "awaiting_consent":
+                raise HTTPException(409, {"code": "consent_not_required", "message": "새 승인이 필요한 실행이 아닙니다."})
+            state = json.loads(row["state_json"])
+            pending = state.get("pending_consent")
+            shown_before = pending.get("preview") if isinstance(pending, dict) else None
+            if not isinstance(shown_before, dict) or not isinstance(shown_before.get("messages"), list):
+                raise HTTPException(409, {"code": "consent_preview_missing", "message": "미리보기를 다시 만들 수 없습니다. 단계를 다시 실행하세요."})
+            if payload.preview_hash != shown_before.get("preview_hash"):
+                raise _conflict("미리보기가 바뀌었습니다. 새 미리보기를 확인한 뒤 승인해 주세요.")
+            config = llm.get_config()
+            current = run_llm(lambda: llm.preview(shown_before["messages"],
+                                                   purpose=shown_before.get("purpose", "연구 루프"),
+                                                   json_output=True, config=config))
+            if current["destination_hash"] != shown_before.get("destination_hash") \
+                    or current["preview_hash"] != payload.preview_hash:
+                raise _conflict("AI 목적지나 미리보기가 다시 바뀌었습니다. 새 미리보기를 확인해 주세요.")
+            mode = pending.get("mode", "step")
+            if mode not in ("step", "advance"):
+                mode = "step"
+            state["approved_destination"] = current["destination_hash"]
+            state["approved_prompt"] = {"messages": current["messages"], "purpose": current["purpose"]}
+            state.pop("pending_consent", None)
+            _write_run(con, run_id, "ready", state)
+            return {**_run_detail(con, run_id), "approved_mode": mode}
 
 
 @router.get("/api/research-runs/{run_id}")
@@ -1645,14 +1750,44 @@ def save_research_run(run_id: str, payload: SaveIn):
     if not payload.problems and not payload.contributions:
         raise HTTPException(422, "저장할 문제나 기여 문장을 고르세요.")
     with storage.transaction() as con:
+        con.execute("BEGIN IMMEDIATE")
         row = _load_run(con, run_id)
         _require_project(con, payload.project_id)
         state = json.loads(row["state_json"])
         problem_ids = _pick(payload.problems, state["problems"], "문제")
         contribution_ids = _pick(payload.contributions, state["contributions"], "기여 문장")
         evidence = {e["key"]: e for e in state["evidence"]}
+        candidates = {c["key"]: c for c in state.get("candidates", []) if isinstance(c, dict) and c.get("key")}
         ideas: List[Dict[str, str]] = []
         gaps: List[Dict[str, str]] = []
+        existing_gap_keys = set()
+
+        def evidence_source_refs(items):
+            refs = set()
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                paper_id = item.get("paper_id")
+                if isinstance(paper_id, str) and paper_id:
+                    refs.add("library:" + paper_id)
+                    continue
+                doi = item.get("doi")
+                if isinstance(doi, str) and doi.strip():
+                    refs.add("doi:" + doi.strip().lower())
+                    continue
+                url = item.get("url")
+                if isinstance(url, str) and url.strip():
+                    refs.add("url:" + url.strip().rstrip("/"))
+                    continue
+                source_id = item.get("source_id")
+                if isinstance(source_id, str) and source_id.strip():
+                    refs.add("source:" + str(item.get("source") or "external") + ":" + source_id.strip())
+            return tuple(sorted(refs))
+
+        for gap in con.execute("SELECT title,evidence_json FROM research_gaps WHERE project_id=?", (payload.project_id,)):
+            source_refs = evidence_source_refs(json.loads(gap["evidence_json"] or "[]"))
+            if source_refs:
+                existing_gap_keys.add((gap["title"], source_refs))
         for index in problem_ids:
             problem = state["problems"][index]
             quotes = [evidence[k] for k in problem["evidence"] if k in evidence]
@@ -1665,14 +1800,36 @@ def save_research_run(run_id: str, payload: SaveIn):
             con.execute("INSERT INTO ideas(id,project_id,title,description) VALUES(?,?,?,?)",
                         (idea_id, payload.project_id, problem["title"], "\n".join(lines)))
             ideas.append({"id": idea_id, "title": problem["title"]})
+            evidence_json = []
+            paper_ids = []
+            for quote in quotes:
+                candidate = candidates.get(quote.get("source_key"), {})
+                source = candidate.get("source") or "unknown"
+                source_id = candidate.get("source_id")
+                source_title = candidate.get("title") or quote.get("title") or ""
+                origin = {"library": "library_abstract", "openalex": "openalex_abstract",
+                          "unknown": "unattributed_abstract"}.get(source, "external_abstract")
+                item = {"source": source, "source_id": source_id, "source_title": source_title,
+                        "doi": candidate.get("doi") or quote.get("doi"),
+                        "url": candidate.get("url") or quote.get("url"),
+                        "quote": quote["quote"], "origin": origin}
+                if source == "library" and isinstance(source_id, str) and source_id:
+                    item["paper_id"] = source_id
+                    if source_id not in paper_ids:
+                        paper_ids.append(source_id)
+                evidence_json.append(item)
+            source_refs = evidence_source_refs(evidence_json)
+            gap_key = (problem["title"], source_refs) if source_refs else None
+            if gap_key is not None and gap_key in existing_gap_keys:
+                continue
             gap_id = storage.new_id()
             description = problem["statement"] + ("\n" + problem["why_open"] if problem["why_open"] else "")
-            evidence_json = [{"source_title": q["title"], "doi": q.get("doi"), "url": q.get("url"),
-                              "quote": q["quote"], "origin": "openalex_abstract"} for q in quotes]
             con.execute("INSERT INTO research_gaps(id,project_id,title,description,gap_type,paper_ids_json,"
                         "evidence_json,origin,status,model) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                        (gap_id, payload.project_id, problem["title"], description, problem["type"], "[]",
+                        (gap_id, payload.project_id, problem["title"], description, problem["type"], _dumps(paper_ids),
                          _dumps(evidence_json), "research_loop", "candidate", state.get("last_model")))
+            if gap_key is not None:
+                existing_gap_keys.add(gap_key)
             gaps.append({"id": gap_id, "title": problem["title"]})
         for index in contribution_ids:
             contribution = state["contributions"][index]

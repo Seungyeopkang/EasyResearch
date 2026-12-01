@@ -289,6 +289,43 @@ def _attach(paper_id: str, source_url: str, sha: str, size: int, key: str) -> di
         return {"status": "attached", "sha256": sha, "size": size, "source_url": source_url, "job_id": job_id}
 
 
+def import_approved_arxiv(cycle_id: str, identifier: str, title: str) -> dict:
+    """Import an exactly approved public arXiv PDF into the cycle's library."""
+    from . import library_management
+
+    url = "https://arxiv.org/pdf/" + identifier
+    try:
+        sha, size, key = _download(check_url(url))
+    except (_Rejected, HTTPError, URLError, OSError, http.client.HTTPException, ValueError) as error:
+        return {"status": "pdf_unavailable", "reason": _reason(error)}
+    with storage.transaction() as con:
+        con.execute("BEGIN IMMEDIATE")
+        cycle = con.execute("SELECT project_id FROM research_cycles WHERE id=?", (cycle_id,)).fetchone()
+        if cycle is None or not storage.file_path(key).is_file():
+            return {"status": "import_unavailable"}
+        file_row = con.execute("SELECT id FROM files WHERE sha256=?", (sha,)).fetchone()
+        file_id = file_row["id"] if file_row else storage.new_id()
+        if file_row is None:
+            con.execute("INSERT INTO files(id,sha256,size,storage_key) VALUES(?,?,?,?)",
+                        (file_id, sha, size, key))
+        paper = con.execute(
+            "SELECT id,deleted_at FROM papers WHERE file_id=? ORDER BY deleted_at,created_at LIMIT 1",
+            (file_id,),
+        ).fetchone()
+        if paper and paper["deleted_at"]:
+            return {"status": "in_trash"}
+        if paper:
+            paper_id, job_id = paper["id"], None
+        else:
+            paper_id = storage.new_id()
+            con.execute("INSERT INTO papers(id,file_id,title,source,source_id) VALUES(?,?,?,?,?)",
+                        (paper_id, file_id, title, "arxiv", identifier))
+            job_id = jobs.enqueue_pdf(con, paper_id)
+        if cycle["project_id"]:
+            library_management.attach_paper(con, cycle["project_id"], paper_id)
+        return {"status": "imported", "paper_id": paper_id, "job_id": job_id, "source_sha256": sha}
+
+
 @router.post("/api/papers/{paper_id}/fetch-open-pdf", status_code=201)
 def fetch_open_pdf(paper_id: str, payload: OpenPdfRequest):
     with storage.transaction() as con:

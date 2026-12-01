@@ -82,6 +82,16 @@
 
 ## 이어서 할 일
 
+2026-11-30에 주요 기능과 오류 복구를 임시 서재로 다시 점검했다. 실제 브라우저·API·Docker·OCR로 확인한 범위, 사용성 수정, 모델과 환경에 남은 제약은 [로컬 기능·사용성 검증](research/local-ux-audit-2026-11-30.md)에 기록했다.
+
+연구 주기 상세는 목록에서 선택한 뒤 새로고침해도 같은 주기를 연다. 스킬 개선안의 **CPU로 A/B 평가**는 로컬 `gemma:2b`에서 두 조건 각각 18문항을 183.2초에 완주했다. 두 조건 모두 0/18로 지침 변경은 승인되지 않았다. 원인 분석과 실제 검증은 [ExecPlan 018](exec-plans/completed/018-cycle-reload-and-ollama-cpu-eval.md)에 기록했다.
+
+Ollama 0점은 프롬프트와 채점의 일부 결함을 보정한 뒤에도 같은 CPU 모델에서 재현됐다. 최신 실행은 양쪽 18/18을 145.4초에 채점했다. 각 조건에서 결정 14건과 행동 18건이 기준을 충족하지 못했다. 실제 응답과 교차 채점, 자연어 채점의 남은 한계는 [ExecPlan 019](exec-plans/completed/019-ollama-ab-scoring-audit.md)에 있다.
+
+관리 연구에 주기별 원고 자동 저장과 동시 편집 복구, 다음 행동 필터와 재개 명령 복사를 추가했다. 실험 계획의 제출 요건과 필드별 오류를 MCP에서 확인할 수 있다. 로컬 브라우저와 MCP 검증 기록은 [ExecPlan 020](exec-plans/completed/020-research-ux-and-agent-handoffs.md)에 있다.
+
+2026-12-01. 앱 연구 루프는 모델 목적지 변경 시 새 승인을 받는다. 갭 후보는 대상 논문별 검증 근거와 출처를 유지한다. 관리 주기는 독립 검증 호출 기록을 확인하고 학술 실험 실패 후 최대 두 번 새 실행 계획을 승인받아 이전 RMSE와 비교할 수 있다. [점검 결과](exec-plans/completed/021-orchestration-research-gap-audit.md)와 [수정·검증 기록](exec-plans/completed/022-research-integrity-and-iteration.md)에 재현 조건이 있다.
+
 1. 실제 접근 가능한 논문 10~20편을 모아 페이지·구절·표·수식·다단·스캔을 사람과 대조하고 파서 속도·메모리·실패를 기록한다.
 2. Docling을 별도 프로세스의 선택적 작업으로 통합하고 결과·옵션·모델 버전별 이력을 보존한다. 원본 좌표가 확인된 경우에만 페이지 하이라이트를 제공한다.
 3. PDF.js 뷰어의 줌·회전·CropBox·여러 줄 선택 좌표를 실제 논문으로 검증하고, 검증된 구절 위치의 하이라이트를 추가한다.
@@ -89,5 +99,10 @@
 5. 네트워크가 허용된 환경에서 OpenAlex·arXiv·Crossref와 OpenAI를 실제로 확인하고 검색 품질·요금·오류 처리를 측정한다.
 6. Codex 공식 연동에서 도구 실행 권한을 안전하게 제어하는 방식을 검증하고, 수동 Docker 실험의 실제 취소와 재현을 테스트한다.
 7. 수정된 PDF.js의 복잡한 실제 논문과 다양한 브라우저의 표시·선택 및 보안 회귀를 확인한다. 읽기 기록 관리, 작업 이력 UI, 검색/실험 평가와 백업 스키마 마이그레이션을 추가한다.
+
+### 다음 Claude Code Pro 실증 — 소형 Transformer 길이 일반화
+
+- [x] 주제와 자원 예산으로 시작해 공개 문헌 검색, 물리 페이지 인용, 경쟁 가설의 관리 주기를 실증했다. Claude가 작성한 코드를 RTX 4060에서 실행하고, 첫 실패를 바탕으로 맞춘 대조 실험과 새 길이·시드 평가를 수행했다. 사전 기준에 따라 결과를 보류했고 기준선 학습 및 모델 개입 진단을 별도로 기록했다. [실험 결과와 로그](../evals/research_length_generalization/README.md)
+- [x] 관리 주기에서 승인된 Docker CPU PyTorch 학습을 Claude가 실행한다. 시드별 정확도와 실행 영수증이 보고서와 원고에 연결되며, 복원본에서는 실행 정책을 다시 승인한다. 이전 Transformer GPU 검증은 별도 실행 기록으로 유지한다. [관리 연구 실행과 개입 검증](exec-plans/completed/024-managed-research-closure.md)
 
 앱 사용법과 테스트 명령은 [README](../README.md), 상세 목표와 품질 기준은 [구현 우선순위](implementation-decisions-and-reference-review.md) 및 [PDF 설계](pdf-reading-and-evidence-design.md)를 참조한다.

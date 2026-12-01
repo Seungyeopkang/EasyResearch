@@ -84,9 +84,13 @@ try:
     request = json.loads(raw.decode("utf-8"))
     code = request["code"]
     seconds = request["watchdog_seconds"]
-    payload = json.dumps({"train_values": request["values"], "seed": request["seed"],
-                          "test_count": request["test_count"]},
-                         separators=(",", ":"), allow_nan=False).encode("utf-8")
+    if request.get("task") == "metric":
+        payload = json.dumps({"data": request["data"], "seed": request["seed"]},
+                             separators=(",", ":"), allow_nan=False).encode("utf-8")
+    else:
+        payload = json.dumps({"train_values": request["values"], "seed": request["seed"],
+                              "test_count": request["test_count"]},
+                             separators=(",", ":"), allow_nan=False).encode("utf-8")
     child = subprocess.Popen([sys.executable, "-I", "-c", code],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, start_new_session=True)
@@ -304,10 +308,11 @@ def locked_container_fingerprint() -> str:
 
 def _locked_result(*, status: str, exit_code: Optional[int], code_sha256: str,
                    image_digest: str, data_sha256: str, container_input_sha256: str,
-                   train_count: int, test_count: int, started_at: str, tick: float,
+                   train_count: Optional[int], test_count: Optional[int], started_at: str, tick: float,
                    environment: Optional[Dict[str, Any]] = None, error: Optional[str] = None,
-                   test_rmse: Optional[float] = None) -> Dict[str, Any]:
-    return {
+                   test_rmse: Optional[float] = None,
+                   metric_value: Optional[float] = None) -> Dict[str, Any]:
+    result = {
         "status": status,
         "exit_code": exit_code,
         "code_sha256": code_sha256,
@@ -323,6 +328,9 @@ def _locked_result(*, status: str, exit_code: Optional[int], code_sha256: str,
         "duration_seconds": time.monotonic() - tick,
         "error": error,
     }
+    if metric_value is not None:
+        result["metric_value"] = metric_value
+    return result
 
 
 def _locked_error_detail(stdout: Any) -> Optional[str]:
@@ -597,6 +605,279 @@ def run_locked_container(code: str, values: Sequence[float], image_digest: str,
             return _locked_result(status="completed", exit_code=frame["exit_code"],
                                   started_at=started, tick=tick, environment=endpoint_info,
                                   test_rmse=rmse, **base)
+    except OSError:
+        return failed("unavailable", "docker_daemon_unavailable")
+
+
+def _json_object_bytes(value: Any, *, limit: int = 16 * 1024) -> bytes:
+    """Serialize a bounded, plain JSON object for generic training input."""
+    if not isinstance(value, dict):
+        raise ValueError("data must be a JSON object")
+    seen = set()
+    nodes = 0
+
+    def inspect(item: Any, depth: int = 0) -> None:
+        nonlocal nodes
+        nodes += 1
+        if depth > 32 or nodes > 10000:
+            raise ValueError("data exceeds the JSON structure limit")
+        if isinstance(item, dict):
+            identity = id(item)
+            if identity in seen:
+                raise ValueError("data must not contain circular references")
+            seen.add(identity)
+            if any(not isinstance(key, str) for key in item):
+                raise ValueError("data object keys must be strings")
+            for child in item.values():
+                inspect(child, depth + 1)
+            seen.remove(identity)
+        elif isinstance(item, list):
+            identity = id(item)
+            if identity in seen:
+                raise ValueError("data must not contain circular references")
+            seen.add(identity)
+            for child in item:
+                inspect(child, depth + 1)
+            seen.remove(identity)
+        elif item is None or isinstance(item, (str, bool, int)):
+            return
+        elif isinstance(item, float) and math.isfinite(item):
+            return
+        else:
+            raise ValueError("data must contain only finite JSON values")
+
+    inspect(value)
+    try:
+        encoded = json.dumps(value, ensure_ascii=False, sort_keys=True,
+                             separators=(",", ":"), allow_nan=False).encode("utf-8")
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise ValueError("data must contain only valid JSON values") from exc
+    if len(encoded) > limit:
+        raise ValueError(f"data must be at most {limit} UTF-8 bytes")
+    return encoded
+
+
+def _locked_decode_metric(stdout: bytes, metric_name: str) -> Optional[float]:
+    """Parse one finite scalar from the approved named-metric stdout frame."""
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate JSON key")
+            result[key] = value
+        return result
+
+    try:
+        output = json.loads(stdout.decode("utf-8"), object_pairs_hook=unique_object)
+        if (not isinstance(output, dict) or set(output) != {"metrics"} or
+                not isinstance(output["metrics"], dict) or
+                set(output["metrics"]) != {metric_name}):
+            return None
+        value = output["metrics"][metric_name]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        number = float(value)
+        return number if math.isfinite(number) and abs(number) <= 1e100 else None
+    except (ValueError, TypeError, OverflowError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+
+
+def run_locked_metric_container(code: str, data: Dict[str, Any], image_digest: str,
+                                metric_name: str, seed: int = 42,
+                                timeout: int = 60) -> Dict[str, Any]:
+    """Run a bounded CPU training task and accept one named stdout metric.
+
+    The immutable local image is inspected and then run through the same locked
+    Linux Docker endpoint and supervised, no-mount, no-network container as the
+    fixed RMSE runner. The child receives only ``{"data": ..., "seed": ...}``
+    on stdin and must print ``{"metrics": {metric_name: number}}`` to stdout.
+    The scalar is self-reported by the child; this runner validates its shape,
+    provenance, and numeric bounds but cannot independently verify evaluation.
+    """
+    if not isinstance(code, str) or not code:
+        raise ValueError("code must be nonempty and at most 8 KiB")
+    try:
+        code_bytes = code.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValueError("code must be valid UTF-8") from exc
+    if len(code_bytes) > 8 * 1024 or "\x00" in code:
+        raise ValueError("code must be nonempty and at most 8 KiB")
+    if not isinstance(image_digest, str) or not _DIGEST.fullmatch(image_digest):
+        raise ValueError("image_digest must be an immutable local sha256 image ID")
+    if (not isinstance(metric_name, str) or
+            not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,63}", metric_name)):
+        raise ValueError("metric_name must be a short identifier")
+    if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2**32:
+        raise ValueError("seed must be an integer from 0 to 2**32 - 1")
+    if isinstance(timeout, bool) or not isinstance(timeout, int) or not 1 <= timeout <= 180:
+        raise ValueError("timeout must be between 1 and 180 seconds")
+
+    data_bytes = _json_object_bytes(data)
+    normalized_data = json.loads(data_bytes.decode("utf-8"))
+    code_hash = _hash(code_bytes)
+    data_hash = _hash(data_bytes)
+    request = {
+        "task": "metric",
+        "code": code,
+        "data": normalized_data,
+        "seed": seed,
+        "metric_name": metric_name,
+        "watchdog_seconds": timeout,
+    }
+    container_data = json.dumps(request, sort_keys=True, separators=(",", ":"),
+                                ensure_ascii=False, allow_nan=False).encode("utf-8")
+    input_hash = _hash(container_data)
+    started = _now()
+    tick = time.monotonic()
+    base = {
+        "code_sha256": code_hash,
+        "image_digest": image_digest,
+        "data_sha256": data_hash,
+        "container_input_sha256": input_hash,
+        "train_count": None,
+        "test_count": None,
+    }
+
+    def failed(status: str, error: str, exit_code: Optional[int] = None,
+               environment: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        return _locked_result(status=status, exit_code=exit_code, started_at=started,
+                              tick=tick, error=error, environment=environment, **base)
+
+    windows = sys.platform == "win32"
+    docker = shutil.which("docker.exe" if windows else "docker")
+    if docker is None:
+        return failed("unavailable", "docker_not_installed")
+
+    endpoints = _LOCKED_ENDPOINT_WINDOWS if windows else (_LOCKED_ENDPOINT_LINUX,)
+    endpoint_info = None
+    selected_endpoint = None
+    reachable_non_linux = False
+    reachable_linux_without_wsl2 = False
+    try:
+        with tempfile.TemporaryDirectory(prefix="easyresearch-docker-config-") as config_dir:
+            for endpoint in endpoints:
+                try:
+                    probe = _locked_docker(
+                        docker, endpoint,
+                        ["info", "--format", "{{.OSType}}\t{{.KernelVersion}}\t{{.ServerVersion}}"],
+                        timeout=8, config_dir=config_dir)
+                except (OSError, subprocess.TimeoutExpired):
+                    continue
+                if probe.returncode != 0:
+                    continue
+                parts = probe.stdout.decode("utf-8", errors="replace").strip().split("\t", 2)
+                if len(parts) != 3:
+                    continue
+                engine_os, kernel, engine_version = (part.strip() for part in parts)
+                if engine_os.lower() != "linux":
+                    reachable_non_linux = True
+                    continue
+                if windows and "wsl2" not in kernel.lower():
+                    reachable_linux_without_wsl2 = True
+                    continue
+                selected_endpoint = endpoint
+                endpoint_info = {
+                    "host_os": platform.system(),
+                    "host_arch": platform.machine(),
+                    "engine_os": "linux",
+                    "engine_kernel": kernel[:160],
+                    "engine_version": engine_version[:80],
+                    "endpoint_kind": "windows_named_pipe" if windows else "linux_unix_socket",
+                }
+                break
+
+            if selected_endpoint is None:
+                if reachable_linux_without_wsl2:
+                    return failed("unavailable", "docker_wsl2_required")
+                if reachable_non_linux:
+                    return failed("unavailable", "docker_linux_engine_required")
+                return failed("unavailable", "docker_daemon_unavailable")
+
+            try:
+                inspected = _locked_docker(
+                    docker, selected_endpoint,
+                    ["image", "inspect", "--format",
+                     '{{.Id}}\t{{json (index .Config "Volumes")}}', image_digest],
+                    timeout=8, config_dir=config_dir)
+            except (OSError, subprocess.TimeoutExpired):
+                return failed("unavailable", "docker_image_unavailable", environment=endpoint_info)
+            if inspected.returncode != 0:
+                return failed("unavailable", "docker_image_unavailable", environment=endpoint_info)
+            inspected_fields = inspected.stdout.decode("utf-8", errors="replace").strip().split("\t", 1)
+            if len(inspected_fields) != 2:
+                return failed("unavailable", "docker_image_unavailable", environment=endpoint_info)
+            actual_image_id, volumes_text = (field.strip() for field in inspected_fields)
+            if actual_image_id != image_digest:
+                return failed("unavailable", "docker_image_id_mismatch", environment=endpoint_info)
+            try:
+                volumes = json.loads(volumes_text) if volumes_text not in {"<nil>", ""} else None
+            except (TypeError, json.JSONDecodeError):
+                return failed("unavailable", "docker_image_unavailable", environment=endpoint_info)
+            if volumes not in (None, {}):
+                return failed("unavailable", "docker_image_declares_volumes", environment=endpoint_info)
+
+            name = "easyresearch-locked-" + uuid.uuid4().hex
+            command = [
+                "run", "--rm", "--name", name, "--pull", "never", "--network", "none",
+                "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+                "--runtime", "runc", "--no-healthcheck",
+                "--pids-limit", "64", "--memory", "1024m", "--cpus", "2",
+                "--user", "65534:65534", "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
+                "--log-driver", "none", "-i",
+                "--env", "PYTHONHASHSEED=" + str(seed),
+                "--env", "CUDA_VISIBLE_DEVICES=",
+                "--env", "NVIDIA_VISIBLE_DEVICES=void",
+                "--env", "NVIDIA_DRIVER_CAPABILITIES=none",
+                "--env", "CUDA_DEVICE_ORDER=PCI_BUS_ID",
+                "--entrypoint", "python", image_digest, "-I", "-c", _LOCKED_SUPERVISOR,
+            ]
+
+            def cleanup() -> bool:
+                try:
+                    removed = _locked_docker(
+                        docker, selected_endpoint, ["rm", "-f", name],
+                        timeout=8, config_dir=config_dir)
+                    return removed.returncode == 0
+                except (OSError, subprocess.TimeoutExpired):
+                    return False
+
+            try:
+                execution = _run(
+                    [docker, "--config", config_dir, "--host", selected_endpoint, *command],
+                    container_data, timeout + 8, cleanup, env=_locked_docker_env())
+            except (OSError, subprocess.TimeoutExpired):
+                return failed("unavailable", "docker_daemon_unavailable", environment=endpoint_info)
+
+            if execution["status"] == "timeout":
+                error = "container_timeout" if execution.get("cleanup_ok", False) else "container_cleanup_failed"
+                return failed("timeout", error, execution.get("exit_code"), endpoint_info)
+            if execution["status"] != "completed":
+                daemon_error = _locked_error_detail(execution.get("stderr", "") + execution.get("stdout", ""))
+                if daemon_error:
+                    return failed("unavailable", daemon_error, execution.get("exit_code"), endpoint_info)
+                if execution["status"] == "unavailable":
+                    return failed("unavailable", "docker_daemon_unavailable", execution.get("exit_code"), endpoint_info)
+                return failed("failed", "container_failed", execution.get("exit_code"), endpoint_info)
+            daemon_error = _locked_error_detail(execution.get("stderr", "") + execution.get("stdout", ""))
+            if daemon_error:
+                return failed("unavailable", daemon_error, execution.get("exit_code"), endpoint_info)
+            frame = _locked_decode_frame(execution.get("stdout", ""))
+            if frame is None:
+                return failed("failed", "container_failed", execution.get("exit_code"), endpoint_info)
+            if frame["status"] == "timeout":
+                return failed("timeout", "container_timeout", frame["exit_code"], endpoint_info)
+            if frame["status"] != "completed" or frame["exit_code"] != 0:
+                return failed("failed", "container_failed", frame["exit_code"], endpoint_info)
+            if frame["stdout_truncated"]:
+                return failed("failed", "invalid_metric_output", frame["exit_code"], endpoint_info)
+            metric_value = _locked_decode_metric(frame["stdout"], metric_name)
+            if metric_value is None:
+                return failed("failed", "invalid_metric_output", frame["exit_code"], endpoint_info)
+            result = _locked_result(status="completed", exit_code=frame["exit_code"],
+                                    started_at=started, tick=tick, environment=endpoint_info,
+                                    metric_value=metric_value, **base)
+            result["metric_name"] = metric_name
+            return result
     except OSError:
         return failed("unavailable", "docker_daemon_unavailable")
 

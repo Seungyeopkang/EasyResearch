@@ -342,6 +342,8 @@ class GapTests(KnowledgeTests):
              "evidence": [{"paper": "P1", "quote": "We study pruning."}]},
             {"title": "Bad evidence key", "description": "d", "gap_type": "other", "papers": ["P2"],
              "evidence": [{"paper": "P7", "quote": "x"}]},
+            {"title": "Unhashable evidence key", "description": "d", "gap_type": "other", "papers": ["P2"],
+             "evidence": [{"paper": ["P2"], "quote": "We study quantization."}]},
             {"title": "Weird type", "description": "d", "gap_type": "made_up", "papers": ["P2"],
              "evidence": [{"paper": "P2", "quote": "We study quantization."}]},
         ]})
@@ -356,6 +358,71 @@ class GapTests(KnowledgeTests):
         self.assertEqual(slow["evidence"][0]["match"], "exact")
         self.assertEqual(response.json()[1]["gap_type"], "other")
         self.assertIn("P1", self.fake.calls[-1][1]["content"])
+
+    def test_ai_gaps_require_verified_evidence_from_a_target_paper_and_report_omissions(self):
+        a = self.paper("Target A", {0: "A confirmed limitation affects small objects."})
+        b = self.paper("Other B", {0: "B confirmed limitation affects large objects."})
+        project = self.client.post("/api/projects", json={"name": "AI gaps"}, headers=self.h).json()
+        self.set_config(LOCAL)
+        self.fake.reply = json.dumps({"gaps": [
+            {"title": "Valid", "description": "d", "gap_type": "other", "papers": ["P1"],
+             "evidence": [{"paper": "P1", "quote": "A confirmed limitation affects small objects."}]},
+            {"title": "Wrong paper", "description": "d", "gap_type": "other", "papers": ["P1"],
+             "evidence": [{"paper": "P2", "quote": "B confirmed limitation affects large objects."}]},
+            {"title": "Unverified", "description": "d", "gap_type": "other", "papers": ["P1"],
+             "evidence": [{"paper": "P1", "quote": "This does not appear in the source."}]},
+            {"title": "Partial evidence", "description": "d", "gap_type": "other", "papers": ["P1", "P2"],
+             "evidence": [{"paper": "P1", "quote": "A confirmed limitation affects small objects."},
+                          {"paper": "P2", "quote": "B confirmed limitation affects large objects."},
+                          {"paper": "P2", "quote": "Unsupported quotation."}]},
+            {"title": "Missing target evidence", "description": "d", "gap_type": "other", "papers": ["P1", "P2"],
+             "evidence": [{"paper": "P1", "quote": "A confirmed limitation affects small objects."}]},
+        ]})
+        response = self.client.post("/api/gaps/ai", json={
+            "paper_ids": [a, b], "project_id": project["id"], "include_omissions": True,
+        }, headers=self.h)
+        self.assertEqual(response.status_code, 201, response.text)
+        body = response.json()
+        self.assertEqual([g["title"] for g in body["gaps"]], ["Valid", "Partial evidence"])
+        self.assertEqual([e["paper_id"] for e in body["gaps"][1]["evidence"]], [a, b])
+        self.assertEqual(len(body["warnings"]), 1)
+        self.assertEqual(body["warnings"][0]["title"], "Partial evidence")
+        self.assertEqual({x["title"] for x in body["omitted"]},
+                         {"Wrong paper", "Unverified", "Missing target evidence"})
+        self.assertTrue(all(x["reason"] for x in body["omitted"]))
+        self.assertIn("대상 논문", next(x["reason"] for x in body["omitted"] if x["title"] == "Wrong paper"))
+        self.assertIn("1편", next(x["reason"] for x in body["omitted"] if x["title"] == "Missing target evidence"))
+        repeated = self.client.post("/api/gaps/ai", json={
+            "paper_ids": [a, b], "project_id": project["id"], "include_omissions": True,
+        }, headers=self.h)
+        self.assertEqual(repeated.status_code, 201, repeated.text)
+        self.assertEqual(repeated.json()["gaps"], [])
+        self.assertTrue(any(x["code"] == "duplicate" for x in repeated.json()["omitted"]))
+        other_project = self.client.post("/api/projects", json={"name": "AI gaps elsewhere"}, headers=self.h).json()
+        independent = self.client.post("/api/gaps/ai", json={
+            "paper_ids": [a, b], "project_id": other_project["id"], "include_omissions": True,
+        }, headers=self.h)
+        self.assertEqual(len(independent.json()["gaps"]), 2)
+
+    def test_rule_gap_duplicates_are_scoped_to_the_project(self):
+        paper_id = self.paper("Scoped gap", {0: "The method has a limitation: it misses rare cases."})
+        first_project = self.client.post("/api/projects", json={"name": "First"}, headers=self.h).json()
+        second_project = self.client.post("/api/projects", json={"name": "Second"}, headers=self.h).json()
+        first = self.client.post("/api/gaps/rules", json={
+            "paper_ids": [paper_id], "project_id": first_project["id"],
+        }, headers=self.h)
+        second = self.client.post("/api/gaps/rules", json={
+            "paper_ids": [paper_id], "project_id": second_project["id"],
+        }, headers=self.h)
+        repeated = self.client.post("/api/gaps/rules", json={
+            "paper_ids": [paper_id], "project_id": first_project["id"],
+        }, headers=self.h)
+        self.assertEqual(first.status_code, 201, first.text)
+        self.assertEqual(second.status_code, 201, second.text)
+        self.assertTrue(first.json())
+        self.assertEqual(len(first.json()), len(second.json()))
+        self.assertEqual(repeated.json(), [])
+        self.assertTrue(all(g["project_id"] == second_project["id"] for g in second.json()))
 
     def test_manual_gap_quotes_and_validation(self):
         pid = self.paper("Manual gap", {0: "The approach fails on rare classes.", 1: "Other words."})

@@ -70,10 +70,11 @@ PDF 없이 제목·저자·연도·DOI를 직접 입력해 먼저 보관할 수 
   - 키가 없으면 같은 네트워크의 모든 사용자가 하루 $0.10 예산(검색 약 100회)을 나눠 씁니다.
   - [무료 키](https://openalex.org/settings/api)를 `AI 설정 > OpenAlex 검색`에 넣으면 하루 $1(약 1,000회)을 씁니다. 키는 `data/secrets/`에만 저장되며, 환경 변수 `OPENALEX_API_KEY`가 우선합니다.
   - 남은 예산을 같은 화면에서 볼 수 있습니다. 같은 검색은 24시간 동안 메모리 캐시로 처리합니다.
-- **Claude Code 연구 주기:** `claude --agent research-lead`에서 `/research 주제`로 시작합니다. 단계 승인과 중단·재개는 **Claude 연구·승인** 화면에서 처리합니다. 검증에서 발견된 결함에 따라 문헌 탐색, 정밀 읽기 또는 가설 단계로 돌아갑니다. 새 Claude 세션에서 `/research resume <주기ID>`로 이어서 작업할 수 있습니다. OpenAlex 검색 요청과 서재 자료는 목적지와 전문을 확인해 승인한 뒤 전달합니다. [MCP 사용 안내](services/mcp/README.md)
+- **Claude Code 연구 주기.** 저장소 루트에서 `python scripts/start_claude_research.py`로 열고 Claude에 `/research 연구 주제`를 입력합니다. **Claude 연구·승인**에서 검색, 자료 전송, 계획 잠금을 확인합니다. 공개 arXiv 논문은 승인 후 자동으로 등록합니다. 같은 대화에서 방향을 수정하거나, 화면의 **연구 지침 저장**에서 다음 단계 및 새 세션에 적용할 지시를 남길 수 있습니다. 새 Claude 세션은 `/research resume <주기ID>`로 재개합니다. [MCP 사용 안내](services/mcp/README.md)
 - **기술 재현 주기.** `/research reproduce 주제`는 출처와 고정 CPU 실행 조건을 두 번 검토합니다. Claude 대화에 제출 전 근거 점검 결과가 표시됩니다. 앱에서 계획을 잠그고 별도 실행 두 건을 시작하면, 보고와 `/paper-draft`에서 각각의 기록을 참조합니다. [기술 재현과 승인 안내](services/mcp/README.md#학술-연구와-기술-재현)
 - **스킬·프롬프트 개선:** 연구 주기 상세에서 실패·교훈에 근거한 개선안을 만들 수 있습니다. 로컬 A/B 평가를 통과한 지침을 앱에서 승인하면 다음 Claude 연구에 적용합니다. [개선 검토 안내](services/mcp/README.md#스킬프롬프트-개선-검토)
-- **잠금 계획 CPU 실험:** `test_rmse`와 숫자 데이터·시드·한도가 들어 있는 실행 사양을 승인하면, **Claude 연구·승인**에서 고정 평균 예측 기준선 또는 로컬 Docker 격리 실험을 CPU로 실행할 수 있습니다. 결과와 시드·해시를 같은 주기에서 확인합니다. [MCP 사용 안내](services/mcp/README.md)
+- **승인된 계획 자동 실행.** 연구 주기에서 **승인된 고정 계획 자동 실행**을 켜면 Claude가 잠금 승인 이후 실행을 시작합니다. 수치 요약 공유도 켜면 Claude가 실행 완료 뒤 보고서를 제출할 수 있습니다. 실행 중 추가 지침을 저장해도 이미 시작한 계산은 예정대로 종료됩니다. 계획이나 검증된 주장을 바꾸려면 새 승인 또는 새 연구 주기가 필요합니다.
+- **격리된 학습 실험.** Windows PowerShell에서 `./scripts/setup_research_runtime.ps1`을 한 번 실행하면 Docker CPU PyTorch 이미지를 설치하고 로컬 이미지 ID를 기록합니다. Claude는 승인된 코드와 입력으로 학습을 실행하며 앱이 시드별 점수, 이미지와 코드·데이터 해시를 같은 주기에 저장합니다. 정확도 같은 범용 지표는 컨테이너 프로그램의 출력이므로 평가 코드와 데이터 분리를 함께 검토하세요. [MCP 사용 안내](services/mcp/README.md)
 
 조사 근거와 설계 이유는 [연구 자동화·에이전트 조사](docs/research/auto-research-landscape.md)에 있습니다.
 

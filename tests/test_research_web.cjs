@@ -95,19 +95,23 @@ test('manuscript generation can retry and keeps the editable Markdown', async ()
   let focused = false;
   const textarea = element({value: '', focus() { focused = true; }});
   const nodes = {'[data-open-draft]': open, '[data-draft-status]': status, '[data-draft-editor]': editor,
+    '[data-recovery-panel]': element({hidden: true}), '[data-server-copy-label]': element(),
+    '#manuscript-server-copy': element(), '[data-recovery-list]': element(),
     '[data-download-draft]': element(), textarea};
   const outlet = element({querySelector(selector) { return nodes[selector]; }});
   let requests = 0;
   mountResearchManuscript({api: async url => {
+    if (url === '/cycle/manuscript/draft') return {draft: null};
     assert.equal(url, '/cycle/manuscript');
     if (++requests === 1) throw Error('Synthetic unavailable API');
     return {cycle_id: 'C', revision: 9, markdown: '# Working draft'};
   }}, outlet, '/cycle');
   await open.onclick();
-  assert.match(status.textContent, /다시 시도/);
+  assert.match(status.textContent, /다시 시도|재시도/);
   assert.equal(open.disabled, false);
   await open.onclick();
   assert.equal(textarea.value, '# Working draft');
   assert.equal(editor.hidden, false);
   assert.equal(focused, true);
+  assert.equal(requests, 2);
 });
