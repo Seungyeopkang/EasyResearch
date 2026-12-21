@@ -200,5 +200,33 @@ class NumCtxTests(unittest.TestCase):  # AC9
                 self.assertIn(llm.ollama_num_ctx([{"role": "user", "content": "가" * size}], 512), llm.NUM_CTX_BUCKETS)
 
 
+
+class SaveConfigOrderTests(unittest.TestCase):
+    """A rejected API key must not change the stored config or the stored key."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.env = patch.dict(os.environ, {"EASYRESEARCH_DATA_DIR": self.temp.name})
+        self.env.start()
+        storage.init_db()
+
+    def tearDown(self):
+        self.env.stop()
+        self.temp.cleanup()
+
+    def test_invalid_key_leaves_config_and_existing_key_unchanged(self):
+        external = {"provider": "openai_compatible", "base_url": "https://example.invalid/v1", "model": "m"}
+        llm.save_config(dict(external), api_key="old-key")
+        before = llm.get_config()
+        for bad in ("has space", "x" * 501):
+            with self.assertRaises(ValueError):
+                llm.save_config(dict(LOCAL), api_key=bad, clear_key=True)
+            self.assertEqual(llm.get_config(), before)
+            self.assertEqual(llm._secret_path().read_text(encoding="utf-8"), "old-key")
+
+    def test_default_provider_is_none(self):
+        self.assertEqual(llm.get_config()["provider"], "none")
+
+
 if __name__ == "__main__":
     unittest.main()

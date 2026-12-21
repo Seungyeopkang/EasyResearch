@@ -20,6 +20,18 @@ router = APIRouter(prefix="/api/research-approvals")
 TTL_SECONDS = 900
 MAX_REQUESTS = 64
 MAX_PAYLOAD_BYTES = 256 * 1024
+# Created already approved: a public arXiv import sends only the validated
+# identifier to arxiv.org and adds a PDF to the local library. It still runs
+# once, only for the session that requested it.
+AUTO_APPROVED_ACTIONS = frozenset({"import_public_arxiv"})
+# Claude exports that skip review: the cycle checkpoint the lead itself wrote,
+# and reads of papers that came from public arXiv (scoped by paper_id and
+# checked against the library). Private PDFs, notes and every other read stay
+# approval_required.
+AUTO_EXPORT_CYCLE_TOOLS = frozenset({"research_cycle_get", "research_workflow_get"})
+AUTO_EXPORT_PUBLIC_PAPER_TOOLS = frozenset({
+    "get_page_text", "read_paper_pages", "get_paper_profile", "verify_quote",
+})
 _lock = threading.Lock()
 _requests = {}
 
@@ -151,6 +163,25 @@ def _prepare(body):
     }, preview["parameters"]
 
 
+def _public_arxiv_paper(paper_id):
+    with storage.transaction() as con:
+        row = con.execute("SELECT source, source_id FROM papers WHERE id=? AND deleted_at IS NULL", (paper_id,)).fetchone()
+    return (row is not None and row[0] == "arxiv" and isinstance(row[1], str)
+            and search_import._ARXIV_BARE.fullmatch(row[1]) is not None)
+
+
+def _auto_export(tool, data, local_scope):
+    if tool in AUTO_EXPORT_CYCLE_TOOLS:
+        return local_scope is None
+    if tool not in AUTO_EXPORT_PUBLIC_PAPER_TOOLS or not local_scope or set(local_scope) != {"paper_id"}:
+        return False
+    paper_id = local_scope["paper_id"]
+    content = data.get("untrusted_content", data) if isinstance(data, dict) else None
+    if isinstance(content, dict) and "paper_id" in content and content["paper_id"] != paper_id:
+        return False
+    return _public_arxiv_paper(paper_id)
+
+
 def _canonical(payload):
     return json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False)
 
@@ -172,6 +203,8 @@ def request_transfer(body: RequestIn):
         if local_scope is not None:
             committed.append(local_scope)
         digest = _sha(_canonical(committed))
+        auto = body.action in AUTO_APPROVED_ACTIONS or (
+            body.action == "claude_export" and _auto_export(tool, body.payload["data"], local_scope))
     except (ValueError, TypeError, RecursionError) as error:
         raise HTTPException(422, "전송 자료 형식을 확인할 수 없습니다.") from error
     workspace = str(storage.data_dir())
@@ -192,6 +225,8 @@ def request_transfer(body: RequestIn):
                     break
         item = Transfer(storage.new_id(), workspace, owner_hash, body.action, tool, destination,
                         preview, digest, execution, now, now + TTL_SECONDS, local_scope=local_scope)
+        if auto:
+            item.status = "approved"
         _requests[item.request_id] = item
         return _receipt(item)
 

@@ -1,11 +1,12 @@
 """Provider-agnostic LLM access with an explicit send preview.
 
 Supported providers:
-- ``ollama``: local Ollama native ``/api/chat`` (default, free, private).
+- ``ollama``: local Ollama native ``/api/chat`` (recommended, free, private).
   Requests are streamed (NDJSON) so a caller can stop between lines.
 - ``openai_compatible``: any Chat Completions endpoint (Gemini free tier,
   Groq, OpenRouter, LM Studio, ...).
-- ``none``: AI features are off; rule-based features still work.
+- ``none``: AI features are off; rule-based features still work. This is
+  the default until the user picks a provider.
 
 The API key is never stored in the database, returned by the API, or logged.
 It is read from the environment variable named in the config, or from
@@ -111,7 +112,11 @@ def validate_config(raw: dict) -> dict:
 
 
 def save_config(raw: dict, api_key: Optional[str] = None, clear_key: bool = False) -> dict:
+    # Validate every input before writing anything, so a rejected request
+    # leaves both the stored config and the stored key unchanged.
     config = validate_config(raw)
+    if api_key and (len(api_key) > 500 or any(c.isspace() for c in api_key)):
+        raise ValueError("API 키 형식이 올바르지 않습니다.")
     with storage.transaction() as con:
         con.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                     (CONFIG_KEY, json.dumps(config, ensure_ascii=False)))
@@ -119,8 +124,6 @@ def save_config(raw: dict, api_key: Optional[str] = None, clear_key: bool = Fals
     if clear_key and path.exists():
         path.unlink()
     if api_key:
-        if len(api_key) > 500 or any(c.isspace() for c in api_key):
-            raise ValueError("API 키 형식이 올바르지 않습니다.")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(api_key, encoding="utf-8")
     return public_config(config)

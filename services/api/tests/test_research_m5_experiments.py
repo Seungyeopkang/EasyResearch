@@ -558,14 +558,17 @@ class ResearchM5ExperimentTests(unittest.TestCase):
             database = Path(self.temp.name) / "m5-backup.sqlite3"
             database.write_bytes(archive.read("library.sqlite3"))
         import sqlite3
-        with sqlite3.connect(Path(self.temp.name) / "library.sqlite3") as live:
+        from contextlib import closing
+        # closing() is needed: sqlite3's own context manager only commits, and an
+        # open handle keeps Windows from deleting the temporary folder.
+        with closing(sqlite3.connect(Path(self.temp.name) / "library.sqlite3")) as live:
             self.assertEqual(live.execute("PRAGMA user_version").fetchone()[0], 8)
         restored = self.client.post("/api/backups/restore", headers=HEADERS,
                                     files={"file": ("synthetic-m5-backup.zip", downloaded.content,
                                                     "application/zip")})
         self.assertEqual(restored.status_code, 201, restored.text)
         restored_root = Path(restored.json()["restore_path"])
-        with sqlite3.connect(str(restored_root / "library.sqlite3")) as restored_db:
+        with closing(sqlite3.connect(str(restored_root / "library.sqlite3"))) as restored_db:
             self.assertEqual(restored_db.execute("PRAGMA user_version").fetchone()[0], 8)
         self.restart_server(restored_root)
         persisted = self.get_runs(cycle_id)

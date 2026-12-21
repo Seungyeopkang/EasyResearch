@@ -78,7 +78,12 @@ class FixtureHandler(http.server.BaseHTTPRequestHandler):
         body = self.rfile.read(size)
         self._record(body)
         if self.path == "/api/research-approvals":
-            self._send(201, {"status": "approval_required", "request_id": "synthetic-approval"})
+            self.server.fixture_last_export = json.loads(body)["payload"].get("data")  # type: ignore[attr-defined]
+            self._send(201, {"status": self.server.fixture_approval_status,  # type: ignore[attr-defined]
+                             "request_id": "synthetic-approval"})
+        elif self.path == "/api/research-approvals/synthetic-approval/redeem":
+            self._send(200, {"request_id": "synthetic-approval", "status": "approved",
+                             "data": self.server.fixture_last_export})  # type: ignore[attr-defined]
         else:
             self._send(201, {"status": "saved", "id": "synthetic-draft", "received": json.loads(body)})
 
@@ -91,6 +96,7 @@ def fake_project_api(
     health_location: str = "/api/health",
     redirect_path: str = "",
     payload: Any = None,
+    approval_status: str = "approval_required",
 ) -> Iterator[http.server.ThreadingHTTPServer]:
     api = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FixtureHandler)
     api.fixture_scope = scope  # type: ignore[attr-defined]
@@ -99,6 +105,7 @@ def fake_project_api(
     api.fixture_redirect_path = redirect_path  # type: ignore[attr-defined]
     api.fixture_payload = {"projects": [{"id": "synthetic-project"}]} if payload is None else payload  # type: ignore[attr-defined]
     api.fixture_requests = []  # type: ignore[attr-defined]
+    api.fixture_approval_status = approval_status  # type: ignore[attr-defined]
     thread = threading.Thread(target=api.serve_forever, daemon=True)
     thread.start()
     try:
@@ -150,6 +157,26 @@ class ProjectMcpTransportTests(unittest.TestCase):
         self.assertEqual([request["path"] for request in api.fixture_requests],
                          ["/api/health", "/api/projects", "/api/health", "/api/research-approvals"])
         self.assertNotIn("projects", result)
+
+    def test_auto_approved_arxiv_import_is_reported_as_approved(self) -> None:
+        with fake_project_api(approval_status="approved") as api:
+            with mock.patch.dict(os.environ, project_environment(api)):
+                result = self.call_in_project_mode(
+                    server.research_import_public_arxiv, "synthetic-cycle", "2106.09685", "Synthetic title")
+        self.assertEqual(result["status"], "approved")
+        self.assertEqual(result["request_id"], "synthetic-approval")
+
+    def test_auto_approved_public_page_read_returns_data_directly_with_paper_scope(self) -> None:
+        page = {"text": "Public page text.", "label": "1"}
+        with fake_project_api(payload=page, approval_status="approved") as api:
+            with mock.patch.dict(os.environ, project_environment(api)):
+                result = self.call_in_project_mode(server.get_page_text, "synthetic-paper", 0)
+        self.assertEqual(result["untrusted_content"], page)
+        posts = [r for r in api.fixture_requests if r["path"].startswith("/api/research-approvals")]
+        self.assertEqual([r["path"] for r in posts],
+                         ["/api/research-approvals", "/api/research-approvals/synthetic-approval/redeem"])
+        body = json.loads(posts[0]["body"].decode("utf-8"))
+        self.assertEqual(body["payload"]["local_scope"], {"paper_id": "synthetic-paper"})
 
     def test_wrong_health_scope_stops_before_any_library_request(self) -> None:
         with fake_project_api(scope="0" * 64) as api:

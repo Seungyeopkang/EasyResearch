@@ -188,6 +188,7 @@ class CodexProposalRequest(BaseModel):
     project_id: str
     prompt: str = Field(min_length=1, max_length=4000)
     user_requested: bool = False
+    preview_hash: Optional[str] = None
 
 
 class IsolatedExperimentRequest(ExperimentRequest):
@@ -888,10 +889,28 @@ def run_experiment(payload: ExperimentRequest):
     return {"id": experiment_id, "project_id": payload.project_id, "title": payload.title, "status": result["status"], "config": config, "result": result}
 
 
+def codex_preview_digest(project_id: str, prompt: str) -> str:
+    """Bind a Codex send to the exact request text the user was shown."""
+    envelope = {"provider": "codex_cli", "project_id": project_id, "prompt": prompt}
+    return hashlib.sha256(json.dumps(envelope, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+@app.post("/api/experiments/codex-proposal/preview")
+def preview_codex_proposal(payload: CodexProposalRequest):
+    with storage.transaction() as con:
+        require_project(con, payload.project_id)
+    return {"provider": "codex_cli", "external_send": True, "sent_text": payload.prompt,
+            "note": "고정 안내 문구(도구 사용·코드 실행 금지, 텍스트 제안만)가 앞에 붙어 함께 전송됩니다. 파일은 첨부하지 않습니다.",
+            "preview_hash": codex_preview_digest(payload.project_id, payload.prompt)}
+
+
 @app.post("/api/experiments/codex-proposal")
 def codex_proposal(payload: CodexProposalRequest):
     with storage.transaction() as con:
         require_project(con, payload.project_id)
+    # Like other outward sends, Codex requires the hash of a preview the user saw.
+    if payload.user_requested and payload.preview_hash != codex_preview_digest(payload.project_id, payload.prompt):
+        raise HTTPException(409, "전송할 내용이 미리보기와 다릅니다. 다시 확인해 주세요.")
     result = experiment_runner.request_codex_proposal(payload.prompt, user_requested=payload.user_requested, provider=experiment_runner.codex_cli_proposal)
     if result["status"] == "proposed":
         proposal_id = storage.new_id()

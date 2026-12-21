@@ -269,7 +269,18 @@ def _request_approval(action: str, payload: dict[str, Any]) -> dict[str, Any]:
             or not isinstance(result.get("request_id"), str)):
         raise RuntimeError(PROJECT_CONNECTION_HINT)
     # No preview, title, request parameters, expiry, or error reaches the model.
-    receipt = {"status": "approval_required", "request_id": result["request_id"]}
+    # An auto-approved action (public arXiv import) is reported as approved so
+    # the lead can redeem it at once with approval_status.
+    if action == "claude_export" and result["status"] == "approved":
+        # Auto-approved read (cycle checkpoint or public arXiv paper): release
+        # it now so read-only workers, who cannot redeem, get the data directly.
+        released = _project_safe_json(
+            "POST", f"/api/research-approvals/{_quote(result['request_id'])}/redeem",
+            {"owner": _owner_token()})
+        if isinstance(released, dict) and released.get("status") == "approved" and "data" in released:
+            return released["data"]
+        raise RuntimeError(PROJECT_CONNECTION_HINT)
+    receipt = {"status": result["status"], "request_id": result["request_id"]}
     url = _local_review_url(result["request_id"])
     if url:
         receipt["review_url"] = url
@@ -345,8 +356,8 @@ def get_paper_evidence(paper_id: str) -> dict[str, Any]:
 def get_page_text(paper_id: str, page_index: int) -> dict[str, Any]:
     """Return the extracted text of one page (value passed as the API's {n} path segment)."""
     return _read_result("get_page_text",
-        _get_json(f"/api/papers/{_quote(paper_id)}/pages/{int(page_index)}")
-        , untrusted=True
+        _get_json(f"/api/papers/{_quote(paper_id)}/pages/{int(page_index)}"),
+        untrusted=True, local_scope={"paper_id": paper_id},
     )
 
 
@@ -536,7 +547,7 @@ def verify_quote(paper_id: str, page: int, quote: str) -> dict[str, Any]:
     result = _project_safe_json("POST", f"/api/research-literature/verify-quote", {
         "paper_id": paper_id, "page": page, "quote": quote,
     })
-    return _read_result("verify_quote", result)
+    return _read_result("verify_quote", result, local_scope={"paper_id": paper_id})
 
 
 def read_paper_pages(paper_id: str, pages: list[int]) -> dict[str, Any]:
@@ -562,7 +573,7 @@ def read_paper_pages(paper_id: str, pages: list[int]) -> dict[str, Any]:
         })
     return _read_result("read_paper_pages", {
         "paper_id": paper_id, "page_numbering": "1-based physical PDF pages", "pages": output,
-    }, untrusted=True)
+    }, untrusted=True, local_scope={"paper_id": paper_id})
 
 
 def approval_status(request_id: str) -> dict[str, Any]:

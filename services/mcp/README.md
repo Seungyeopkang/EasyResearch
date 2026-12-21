@@ -45,7 +45,7 @@ claude --agent research-lead
 
 관리 연구의 검증 단계를 진행할 때는 `python scripts/start_claude_research.py`로 시작합니다. 시작 도구가 로컬 훅과 프로젝트 MCP에 같은 세션 정보를 전달합니다. 검증자의 전경 호출이 성공하면 훅이 호출 ID와 해당 주기·리비전에 묶인 확인값을 돌려줍니다. 두 번의 통과에는 서로 다른 검증 호출이 필요합니다. 직접 시작한 세션에서 확인값을 받지 못하면 시작 도구로 다시 열고 `/research resume <주기 ID>`로 이어갑니다.
 
-`approval_required`가 반환되면 `review_url`로 해당 로컬 미리보기를 열어 받는 곳과 내용을 검토합니다. Claude 대화로 돌아와 결정 사실을 알려주면 총괄이 `approval_status`로 결과를 한 번 가져옵니다. 요청은 15분 뒤 만료되고 앱을 다시 시작하면 사라집니다. 세션 토큰은 새 Claude 실행마다 생성하고 터미널 명령의 출력, 문서, 환경 파일에 남기지 않습니다.
+공개 arXiv 논문 가져오기(`research_import_public_arxiv`)는 승인 없이 `approved`로 만들어지며 총괄이 바로 한 번 실행합니다. 공개 arXiv에서 가져온 논문의 페이지·프로필·인용 확인 읽기와 연구 주기 상태 읽기(`research_cycle_get`, `research_workflow_get`)도 승인 없이 바로 데이터를 돌려줍니다. 직접 올린 PDF, 메모 등 그 밖의 요청에서 `approval_required`가 반환되면 `review_url`로 해당 로컬 미리보기를 열어 받는 곳과 내용을 검토합니다. Claude 대화로 돌아와 결정 사실을 알려주면 총괄이 `approval_status`로 결과를 한 번 가져옵니다. 요청은 15분 뒤 만료되고 앱을 다시 시작하면 사라집니다. 세션 토큰은 새 Claude 실행마다 생성하고 터미널 명령의 출력, 문서, 환경 파일에 남기지 않습니다.
 
 프로젝트 서버는 포트와 서재 식별값이 없거나 대상이 다르면 요청을 거절합니다. 승인 화면에는 앱에서 직접 만든 내용이 표시됩니다. 이미 Claude 대화에 입력한 텍스트는 Claude 세션에 포함됩니다. 민감한 이름을 검색어에 넣기 전에 OpenAlex로 전달할 질의를 검토하세요. [ExecPlan 006](../../docs/exec-plans/active/006-claude-code-research-system.md)
 

@@ -731,3 +731,10 @@ Sol은 **M5 CPU 기준선 PASS**로 판정했다. 잠금 계획의 고정 평균
 - 연구 주기는 Claude Code 대화 안에서 진행하고 앱 화면에서는 기록과 승인만 볼지, 앱에서 Claude Code 작업을 시작하는 버튼도 둘지 정해야 한다.
   - 버튼을 두려면 `claude -p` 비대화 모드를 써야 하는데, 구독 로그인에서 동작하는지 확인이 필요하다. `--bare` 모드는 API 키가 필요하므로 쓰지 않는다.
 - 숨겨진 평가 세트의 주제를 사용자가 정할지, 서재에서 자동으로 고를지 정해야 한다.
+
+## 14. 실측 기록: 공개 논문 읽기 자동 승인 후 라이브 주기 (2026-12-21)
+
+- 변경: `import_public_arxiv`는 생성 시 `approved`. `claude_export` 중 `research_cycle_get`·`research_workflow_get`(범위 없음)과, `local_scope={"paper_id"}`가 DB상 `source='arxiv'`이고 유효한 arXiv ID인 논문의 `get_page_text`·`read_paper_pages`·`get_paper_profile`·`verify_quote`는 자동 승인. MCP는 자동 승인된 읽기를 즉시 1회 수령해 데이터를 바로 돌려주므로 읽기 전용 워커도 쓸 수 있다. 그 밖의 읽기는 `approval_required` 유지.
+- 검증: `python -m unittest discover -s services/api/tests` 489 OK(6 skip). `python -m unittest discover -s tests` 81 중 1 실패(`.claude/settings.json` deny 세 줄 제거 상태에 따른 기존 실패). 새 테스트: M2 자동 승인·거부 경계 2건, MCP 직접 반환 1건.
+- 라이브 실행(데모 데이터 폴더, research-lead, 주제 LoRA 랭크): 계획→문헌 검색→정독→가설→검증 도달, 리비전 5. OpenAlex 3건 승인, 후보 29편, arXiv 3편 자동 등록. 워커 호출 paper-analyst 3, citation-checker 1, hypothesis-builder 1. 인용 11건: ID 11/11, 원문 일치 6·정규화 5, 지지 9·부분 2. 자동 통과 로컬 읽기 34건. 비용 약 $5.8.
+- 남은 문제: `lessons_read`·`failure_ledger_read`는 주기 기록인데도 승인 대기로 남아 hypothesis-builder가 읽지 못했다. `read_paper_pages` 404 1건(텍스트 추출 실패 논문). 검증 단계의 선행 연구 OpenAlex 검색 1건이 승인 대기 중.

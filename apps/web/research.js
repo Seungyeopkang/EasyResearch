@@ -261,7 +261,7 @@ const checkedValues = (root, name) => [...root.querySelectorAll(`input[name="${n
 // ---------- AI 설정 ----------
 
 export async function showAISettings(ctx) {
-  ctx.$('#content').innerHTML = ctx.heading('AI 설정', '연구 도우미가 사용할 언어 모델을 고릅니다. 기본값은 이 PC의 Ollama입니다. 무료이고, 인터넷 없이 동작하며, 논문 내용이 이 PC 밖으로 나가지 않습니다.') + '<div id="ai-body" class="stack">불러오는 중입니다.</div>';
+  ctx.$('#content').innerHTML = ctx.heading('AI 설정', '연구 도우미가 사용할 언어 모델을 고릅니다. 처음에는 꺼져 있으며, 이 PC의 Ollama를 권장합니다. 무료이고, 인터넷 없이 동작하며, 논문 내용이 이 PC 밖으로 나가지 않습니다.') + '<div id="ai-body" class="stack">불러오는 중입니다.</div>';
   let cfg;
   try {
     cfg = await ctx.api('/api/ai/config');

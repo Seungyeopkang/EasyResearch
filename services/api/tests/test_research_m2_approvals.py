@@ -82,7 +82,7 @@ class ResearchM2ApprovalTests(unittest.TestCase):
             scholarly._record_budget(BUDGET_HEADERS, bool(headers and "Authorization" in headers))
         return body
 
-    def create(self, action="claude_export", payload=None, owner=OWNER):
+    def create(self, action="claude_export", payload=None, owner=OWNER, expected="approval_required"):
         if payload is None:
             payload = {"tool": "get_page_text", "data": {"text": PRIVATE_TEXT}}
         response = self.client.post(
@@ -92,7 +92,7 @@ class ResearchM2ApprovalTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 201, response.text)
         body = response.json()
-        self.assertEqual(body["status"], "approval_required")
+        self.assertEqual(body["status"], expected)
         return body["request_id"]
 
     def details(self, request_id):
@@ -177,7 +177,48 @@ class ResearchM2ApprovalTests(unittest.TestCase):
         self.assertEqual(self.redeem(first).json()["data"], data)
         self.assertNotIn("local_scope", self.details(first))
 
-    def test_public_arxiv_import_only_downloads_the_exact_approved_identifier(self):
+    def add_paper(self, paper_id, source, source_id):
+        from app import storage
+        with storage.transaction() as con:
+            con.execute("INSERT INTO papers(id,title,source,source_id) VALUES(?,?,?,?)",
+                        (paper_id, "Synthetic paper", source, source_id))
+
+    def test_public_arxiv_paper_reads_and_cycle_checkpoints_are_released_without_review(self):
+        self.add_paper("public-paper", "arxiv", "2106.09685")
+        data = {"untrusted_content": {"paper_id": "public-paper", "text": "Public page."}}
+        for tool in ("get_page_text", "read_paper_pages", "get_paper_profile", "verify_quote"):
+            request_id = self.create(payload={"tool": tool, "data": data,
+                                              "local_scope": {"paper_id": "public-paper"}},
+                                     expected="approved")
+            self.assertEqual(self.redeem(request_id, owner=OTHER_OWNER).status_code, 404)
+            self.assertEqual(self.redeem(request_id).json()["data"], data)
+            self.assertEqual(self.redeem(request_id).json()["status"], "consumed")
+        for tool in ("research_cycle_get", "research_workflow_get"):
+            request_id = self.create(payload={"tool": tool, "data": {"cycle": "x"}}, expected="approved")
+            self.assertEqual(self.redeem(request_id).json()["data"], {"cycle": "x"})
+        self.assertEqual(self.provider_calls, [])
+
+    def test_private_and_mismatched_paper_reads_still_require_review(self):
+        self.add_paper("public-paper", "arxiv", "2106.09685")
+        self.add_paper("private-paper", "upload", None)
+        self.add_paper("fake-arxiv", "arxiv", "not an id")
+        private = {"untrusted_content": {"paper_id": "private-paper", "text": PRIVATE_TEXT}}
+        cases = [
+            {"tool": "get_page_text", "data": private, "local_scope": {"paper_id": "private-paper"}},
+            {"tool": "get_page_text", "data": private, "local_scope": {"paper_id": "public-paper"}},
+            {"tool": "get_page_text", "data": private, "local_scope": {"paper_id": "fake-arxiv"}},
+            {"tool": "get_page_text", "data": private, "local_scope": {"paper_id": "missing"}},
+            {"tool": "get_page_text", "data": private},
+            {"tool": "get_paper_evidence", "data": private, "local_scope": {"paper_id": "public-paper"}},
+            {"tool": "list_library_papers", "data": private, "local_scope": {"q": "public-paper"}},
+            {"tool": "research_cycle_get", "data": private, "local_scope": {"paper_id": "public-paper"}},
+        ]
+        for payload in cases:
+            request_id = self.create(payload=payload)
+            self.assertEqual(self.redeem(request_id).json()["status"], "approval_required")
+            self.assertNotIn(PRIVATE_TEXT, self.redeem(request_id).text)
+
+    def test_public_arxiv_import_is_auto_approved_and_downloads_only_its_identifier(self):
         created = self.client.post("/api/research-cycles", headers=self.headers, json={
             "topic": "Synthetic public import cycle", "operation_id": "public-import-test",
         })
@@ -186,13 +227,15 @@ class ResearchM2ApprovalTests(unittest.TestCase):
                    "title": "Paper import approval fixture"}
         with patch.object(research_approvals.search_import, "import_approved_arxiv",
                           return_value={"status": "imported", "paper_id": "paper-test"}) as import_pdf:
-            request_id = self.create("import_public_arxiv", payload)
+            request_id = self.create("import_public_arxiv", payload, expected="approved")
             item = self.details(request_id)
             self.assertEqual(item["destination"], "https://arxiv.org/pdf/2305.16843v1")
-            self.assertEqual(self.redeem(request_id).json()["status"], "approval_required")
+            # No user decision is needed, and none can be recorded.
+            self.assertEqual(item["status"], "approved")
+            self.assertEqual(self.decide(request_id, item["hash"]).status_code, 409)
+            # Only the requesting session can run it.
             self.assertEqual(self.redeem(request_id, owner=OTHER_OWNER).status_code, 404)
             import_pdf.assert_not_called()
-            self.assertEqual(self.decide(request_id, item["hash"]).status_code, 200)
             self.assertEqual(self.redeem(request_id).json()["data"]["paper_id"], "paper-test")
             self.assertEqual(self.redeem(request_id).json()["status"], "consumed")
             import_pdf.assert_called_once_with(**payload)

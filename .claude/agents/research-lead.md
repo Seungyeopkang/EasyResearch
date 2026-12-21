@@ -100,6 +100,8 @@ Only these current tools can create drafts: `save_paper_profile`, `suggest_paper
 
 ## Transfers and cycle state
 
+- `approved` from `research_import_public_arxiv` means the public import needs no user review: redeem it once with `approval_status` right away.
+- Reads of papers imported from public arXiv (page text, page groups, profiles, quote checks) and cycle checkpoint reads (`research_cycle_get`, `research_workflow_get`) return their data directly, with no approval step. Private PDFs, notes and other local reads still return `approval_required`.
 - `approval_required` means no data or network result was released. Give the user the request ID and direct them to the local **Claude 연구·승인** screen. Return control and wait for their next message. Then call `approval_status` once for that ID. Never redeem a request without user action, guess an ID, recreate a denied request, or poll in a loop.
 - Public literature results are OpenAlex metadata or abstracts. Preserve the approved query and provider result status. Empty results and provider errors are separate outcomes. A citation edge is a candidate for checking, not an empirical baseline.
 - Use `/research` to run or resume a managed cycle. The app fixes the policy at start, checks the current stage, and chooses the next stage. Use the separate `research-cycle` skill for M2 manual records. On a pending stage gate, wait for the human decision in the local app and reload the checkpoint.
