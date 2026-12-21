@@ -87,7 +87,7 @@ API:
 
 ## Validation Evidence
 
-작업 폴더 `C:\Users\user\Desktop\EasyResearch`, 2026-11-08.
+작업 폴더: 저장소 루트, 2026-11-08.
 
 - `PYTHONIOENCODING=utf-8 python -m unittest discover -s services/api/tests`: Anaconda 3.12와 Python 3.9 모두 exit 0, `Ran 259 tests`, `OK (skipped=5)`. `python -m unittest discover -s tests`: 두 환경 exit 0, 28개 OK. 모든 `scripts/tests/*.cjs` 통과, `node --check` 통과. AC-1, AC-2, AC-5, AC-6, AC-7, AC-9와 화면 로직.
 - 실제 브라우저(내장 브라우저, 임시 데이터 `scratchpad/demo-data`, 포트 8765): v5 데모 DB가 v6으로 이관된 뒤 서재 표시. 전체 재분류로 사용자 업로드 논문 EEM-NAS가 경량화(pruning)·최적화(convergence, optimizer)·컴퓨터 비전으로 추천됨. 28쪽 PDF 연속 스크롤에서 화면 근처 4쪽만 렌더링, 스크롤 시 현재 쪽·주소·전역 `last_page`(4, 0부터) 갱신, 텍스트 레이어 투명. 딥링크 새로고침 시 3쪽으로 열림. 375px에서 가로 넘침 없음. 검색이 프로젝트 없이 동작하고 arXiv "Distilling the Knowledge in a Neural Network"를 서재에 추가 → 공개 PDF 받기(201, 106,630 bytes, `https://arxiv.org/pdf/1503.02531v1`) → 추출 완료. AC-3, AC-6, AC-8.

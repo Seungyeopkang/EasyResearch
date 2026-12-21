@@ -316,12 +316,12 @@ node services/api/tests/*.cjs (래퍼 포함)
 
 ## 검증 증거
 
-모든 명령은 저장소 루트(`C:\Users\user\Desktop\EasyResearch`)에서 2026-11-10에 실행했다.
+모든 명령은 저장소 루트에서 2026-11-10에 실행했다.
 
 | 명령 | 결과 | 다룬 AC |
 |---|---|---|
 | `python -m unittest discover -s services/api/tests` (3.9.13, FastAPI 0.128) | Ran 310, OK (skipped=5), 종료 0 | AC1–AC7, AC11 |
-| `C:/Users/user/anaconda3/python.exe -m unittest discover -s services/api/tests` (3.12.7, FastAPI 0.115.12) | Ran 310, OK (skipped=5), 종료 0 | 같음 |
+| `python -m unittest discover -s services/api/tests` (3.12.7, FastAPI 0.115.12) | Ran 310, OK (skipped=5), 종료 0 | 같음 |
 | `python -m unittest discover -s tests` (3.9, 3.12) | Ran 44, OK | AC9, AC11 |
 | `node services/api/tests/research_ui.test.cjs`, `node --check apps/web/{app,research}.js` | `research_ui ok`, 종료 0 | AC8 일부 |
 

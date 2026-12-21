@@ -38,7 +38,7 @@
 | 명령 또는 검사 | 결과 | 기준 |
 | --- | --- | --- |
 | `python -B scripts/check_research_mini_eval.py` | 종료 0. 실제 PDF·CSV 대조와 잠금 계획 반복 실행 경로 확인 | E1, E2 |
-| `python -B scripts/check_research_mini_eval.py --claude C:/Users/user/.local/bin/claude.exe --output evals/research_mini/result-2026-11-29.json` | 최종 종료 0. Claude Code 2.1.319, `claude.ai` Pro, `firstParty`, `claude-sonnet-5-5`, 모델 응답 6.445초. 인용 6/6, 수치 6/6, 재현성 6/6. 서로 다른 실제 실행 ID 6개 | E1, E2, E3 |
+| `python -B scripts/check_research_mini_eval.py --claude <claude 실행 파일> --output evals/research_mini/result-2026-11-29.json` | 최종 종료 0. Claude Code 2.1.319, `claude.ai` Pro, `firstParty`, `claude-sonnet-5-5`, 모델 응답 6.445초. 인용 6/6, 수치 6/6, 재현성 6/6. 서로 다른 실제 실행 ID 6개 | E1, E2, E3 |
 | 독립 Luna의 PDF 페이지·오류 문항 검토, `run_locked_case` 및 `score` 검사 | 종료 0. 실제 CPU 영수증 6건. 오답 표기와 누락·중복·추가 필드·비불리언 응답 거절 확인. 검증자 쉘에서 외부 다운로드는 제한됐으며, Sol의 최종 실행에서 실제 PDF·CSV 6건을 내려받아 고정 해시를 확인 | E1, E2, E4 |
 | 최종 JSON의 고정 해시, 6개 실행 ID, 응답의 재채점 확인 | `python -B -`로 검증해 종료 0 | E2, E3, E4 |
 | `python -B -m unittest discover -s tests` | 종료 0, 75개 통과 | E4 |
