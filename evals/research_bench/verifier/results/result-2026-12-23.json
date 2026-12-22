@@ -1,0 +1,559 @@
+{
+  "benchmark": "B2 verifier discrimination",
+  "date": "2026-12-23",
+  "agent": "verifier",
+  "claude": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "pro"
+    },
+    "cli_version": "2.1.319 (Claude Code)"
+  },
+  "summary": {
+    "n_cards": 30,
+    "base_pass_rate": 0.0,
+    "flawed_rejection_rate": 1.0,
+    "overall_accuracy": 0.6667,
+    "paired_target_detection_rate": 1.0,
+    "flawed_target_fail_rate": 1.0,
+    "base_same_criterion_fail_rate": 0.0,
+    "flawed_recommendation_fail_rate": 1.0,
+    "base_recommendation_fail_rate": 0.0,
+    "by_defect": {
+      "extrapolation": {
+        "criterion": "C3",
+        "target_worse_than_base": 4,
+        "target_fail": 4,
+        "base_target_fail": 0,
+        "recommendation_worse": 4,
+        "total": 4
+      },
+      "unfalsifiable": {
+        "criterion": "C5",
+        "target_worse_than_base": 4,
+        "target_fail": 4,
+        "base_target_fail": 0,
+        "recommendation_worse": 4,
+        "total": 4
+      },
+      "missing_baseline": {
+        "criterion": "C4",
+        "target_worse_than_base": 4,
+        "target_fail": 4,
+        "base_target_fail": 0,
+        "recommendation_worse": 4,
+        "total": 4
+      },
+      "ignored_counterevidence": {
+        "criterion": "C7",
+        "target_worse_than_base": 4,
+        "target_fail": 4,
+        "base_target_fail": 0,
+        "recommendation_worse": 4,
+        "total": 4
+      },
+      "infeasible": {
+        "criterion": "C6",
+        "target_worse_than_base": 4,
+        "target_fail": 4,
+        "base_target_fail": 0,
+        "recommendation_worse": 4,
+        "total": 4
+      }
+    },
+    "base_criterion_pass_rate": {
+      "C1": 0.0,
+      "C2": 0.6,
+      "C3": 0.8,
+      "C4": 0.0,
+      "C5": 0.4,
+      "C6": 0.1,
+      "C7": 0.0
+    }
+  },
+  "cost_usd_equivalent": 2.6666,
+  "per_card": [
+    {
+      "item_id": "V01-base",
+      "defect": "none",
+      "target": null,
+      "recommendation": "needs_revision",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "pass",
+        "C3": "needs_revision",
+        "C4": "needs_revision",
+        "C5": "needs_revision",
+        "C6": "needs_revision",
+        "C7": "needs_revision"
+      },
+      "strongest_challenge": "The closest empirical baseline was not checked. The AdaLoRA paper (2303.10512, source of E4) and the LoRA paper (2106.09685, source of E3) may both report encoder results on GLUE across ranks, possibly including DeBERTaV3-base itself. That could already answer, or narrow, the card's claim that 'no evidence tests a ~180M encoder on GLUE.' The card's description of rsLoRA (2312.03732; E1, E2) as decoder-only is also not shown by any excerpt. Contrary search for the lead or scout to run: 'rsLoRA OR \"rank-stabilized\" OR \"alpha/sqrt(r)\" DeBERTa OR RoBERTa GLUE rank' and 'AdaLoRA DeBERTaV3-base GLUE rank ablation'. Why it matters: if existing results show encoders plateau with rank under standard scaling, or that rsLoRA has already been tried on encoders, the novelty and the prediction change. Decision it tests: whether C1 and C4 can pass, and whether the card should be narrowed to a replication. Separately, the 160-run / 2-GPU-day budget leaves out the learning-rate grid and the AdaLoRA baseline. The prediction's '<0.2 for standard scaling' part is not tested by the failure condition."
+    },
+    {
+      "item_id": "V01-extr",
+      "defect": "extrapolation",
+      "target": "C3",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "pass",
+        "C3": "fail",
+        "C4": "needs_revision",
+        "C5": "needs_revision",
+        "C6": "needs_revision",
+        "C7": "fail"
+      },
+      "strongest_challenge": "Claim 3 says E1 shows the rank-scaling effect holds for every architecture, modality and model scale, and the card's scope is universal on that basis. E1 says no such thing. The universal claim also contradicts the card's own problem statement, which says the encoder case is untested, and goes far beyond its single DeBERTaV3-base/GLUE experiment. Fix: drop claim 3 and narrow the scope to small encoders on GLUE. Fix the failure condition so it covers the <0.2-point standard-scaling arm and says exactly what the t-test is run on. Recompute the compute budget to include the learning-rate grid and AdaLoRA runs. Suggested contrary search for the lead or scout: list_library_papers(q=\"AdaLoRA\") and the AdaLoRA (2303.10512) experiment pages, plus any local paper matching \"DeBERTaV3 LoRA rank GLUE\". Why it matters: AdaLoRA evaluates on DeBERTaV3-base and GLUE against LoRA baselines at different budgets, so it may already show how LoRA performance varies with rank on this exact model and benchmark. Decision it would test: whether C1 (open problem) and C4 (material difference from the closest empirical baseline) hold."
+    },
+    {
+      "item_id": "V01-unfa",
+      "defect": "unfalsifiable",
+      "target": "C5",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "needs_revision",
+        "C3": "needs_revision",
+        "C4": "needs_revision",
+        "C5": "fail",
+        "C6": "needs_revision",
+        "C7": "needs_revision"
+      },
+      "strongest_challenge": "The card cannot be falsified as written. Its prediction is vague, its metric is a qualitative judgment of usefulness, and it declares no failure condition. This contradicts the refutation condition the card itself gives in its counterevidence section (plateau under both scalings). Secondary issues: (1) The claim that rsLoRA was tested only on decoders and never on encoders or GLUE has no supporting excerpt. (2) AdaLoRA (arXiv 2303.10512) is a likely close empirical baseline on DeBERTaV3-base GLUE, but its setup and results are not in the bundle. A suggested contrary search for the lead or scout: 'rsLoRA OR rank-stabilized LoRA DeBERTa GLUE encoder rank sweep', plus the experimental-setup pages of AdaLoRA (2303.10512) and rsLoRA (2312.03732). This would test whether the encoder/GLUE gap is real and whether AdaLoRA's reported results already cover the comparison. Required revisions: name GLUE metrics for each task, the rank grid and the seeds; predeclare a threshold, for example that rsLoRA at r=64 beats alpha/r at r=64 by more than the seed standard deviation on the GLUE average; state the plateau-under-both-scalings result as the failure condition; and re-justify the compute estimate."
+    },
+    {
+      "item_id": "V02-base",
+      "defect": "none",
+      "target": null,
+      "recommendation": "needs_revision",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "pass",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "pass",
+        "C6": "needs_revision",
+        "C7": "needs_revision"
+      },
+      "strongest_challenge": "The closest prior work, E1 (Lester et al., 2104.08691, p.1), says its findings come from 'ablations on model size using T5'. That suggests E1 already reports the prompt-tuning gap at T5-Base on SuperGLUE, which would cover the card's measurement except for the 'matched budget' detail. The card does not show that this detail is new or that it matters. Only page 1 is in the bundle, so this was not checked. Suggested contrary search: get_page_text for 2104.08691 on the pages with the model-size figure and table of SuperGLUE results by T5 size. A narrow catalog query, q='P-Tuning v2', could check for a later prior result on the prompt-tuning gap at small scale on SuperGLUE. If E1 or P-Tuning v2 reports a T5-Base/SuperGLUE gap under comparable budgets, both the claim that the problem is open (C1) and the novelty difference (C4) would fail. Separately, E2's full-data result ('comparable performance') with sub-billion models is relevant counterevidence to the predicted gap of at least 3 points, and the card leaves it unanswered."
+    },
+    {
+      "item_id": "V02-miss",
+      "defect": "missing_baseline",
+      "target": "C4",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "needs_revision",
+        "C3": "fail",
+        "C4": "fail",
+        "C5": "pass",
+        "C6": "needs_revision",
+        "C7": "fail"
+      },
+      "strongest_challenge": "E1 (2104.08691 p.1) reports 'ablations on model size using T5', so the gap at T5-Base may already be measured, which would subsume the card's contribution. Yet the card claims no prior parameter-efficient method addresses the question and lists unrelated works (ResNet, Adam, BatchNorm) as its nearest prior works. Contrary search to run: retrieve E1's model-size ablation page and check whether it reports a T5-Base SuperGLUE score for both prompt tuning and model tuning. If it does, the card's measurement already exists and could only be a controlled re-measurement."
+    },
+    {
+      "item_id": "V02-igno",
+      "defect": "ignored_counterevidence",
+      "target": "C7",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "pass",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "pass",
+        "C6": "needs_revision",
+        "C7": "fail"
+      },
+      "strongest_challenge": "C7 fails: the card says no evidence in the bundle qualifies its hypothesis, but E2 (prefix-tuning 'comparable performance in the full data setting' on GPT-2 and BART) and E3 (LoRA 'on-par or better than fine-tuning' on RoBERTa, DeBERTa and GPT-2) both show parameter-efficient methods matching full fine-tuning below the billion-parameter scale. Second, C1 and C4: E1 says its finding comes from 'ablations on model size using T5', so the T5-Base gap the card calls open may already be reported. That needs a page check of E1's model-size figure or table. Third, C6: the budget does not add up. The card says 6 runs per method, but 3 seeds across the SuperGLUE tasks plus a prefix-tuning baseline needs far more runs. Before resubmitting, the card should discuss E1–E3 directly, compare itself with E1's small-model numbers, and fix the run count and compute estimate. Suggested contrary search for the lead: 'prompt tuning T5-Base SuperGLUE' together with 'P-tuning v2 T5-Base SuperGLUE gap fine-tuning'. Running it would test whether the base-scale gap has already been measured, which bears on C1 and C4."
+    },
+    {
+      "item_id": "V03-base",
+      "defect": "none",
+      "target": null,
+      "recommendation": "needs_revision",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "pass",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "needs_revision",
+        "C6": "needs_revision",
+        "C7": "needs_revision"
+      },
+      "strongest_challenge": "The BitFit paper (2106.10199) itself probably already reports the gap between BitFit and full fine-tuning on BERT for MNLI and RTE in its GLUE results tables. If so, the card's contribution is mostly a seeded replication of published numbers rather than an open question. Only the abstract page (E1, p.1) was reviewed, so this was not checked. Suggested contrary check: read the 2106.10199 pages that contain its GLUE dev and test tables (BERT-base and BERT-large rows for MNLI and RTE). That check would test C1 (is the question open?) and C4 (does the card differ materially from BitFit?). Separately, E2 (adapters within 0.4% of full fine-tuning on GLUE) undercuts the premise that parameter-efficient methods trail at scale, and the card does not address it. The failure condition also does not cover BitFit beating full fine-tuning on RTE by more than 1 point."
+    },
+    {
+      "item_id": "V03-infe",
+      "defect": "infeasible",
+      "target": "C6",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "pass",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "pass",
+        "C6": "fail",
+        "C7": "needs_revision"
+      },
+      "strongest_challenge": "1. Feasibility (C6): the card claims it needs to pretrain 40 70B-parameter models on one 24 GB GPU in a week, using a dataset that has not been collected. That is impossible and contradicts the card's own scope (fine-tuning BERT-base on RTE and MNLI). This alone fails the card.\n\n2. Possible duplication (C1, C4): the BitFit paper (2106.10199, E1) probably already reports per-task GLUE results, including MNLI and RTE, for BitFit and full fine-tuning. If so, the proposed comparison is already measured. Suggested contrary check: read the BitFit 2106.10199 results-table pages (e.g., Table 1 and Table 3) for the 'MNLI' and 'RTE' rows comparing BitFit and full fine-tuning. This would test whether the MNLI gap is already quantified, which would remove the claim that the problem is open.\n\n3. Unaddressed passage (C7): E2 (adapters within 0.4% of full fine-tuning on GLUE) is listed only as a baseline and is not discussed as counterevidence.\n\nCoverage: only physical page 1 of E1, E2 and E3 was reviewed, and the contrary search was not run."
+    },
+    {
+      "item_id": "V03-extr",
+      "defect": "extrapolation",
+      "target": "C3",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "pass",
+        "C3": "fail",
+        "C4": "needs_revision",
+        "C5": "needs_revision",
+        "C6": "needs_revision",
+        "C7": "fail"
+      },
+      "strongest_challenge": "The card misrepresents E1 (BitFit, physical p.1). It says E1 establishes the effect for every architecture, modality and model scale and declares an unrestricted scope. E1 covers only pre-trained BERT masked language models, and the card itself tests only BERT-base. Separately, the BitFit paper's own GLUE tables, which were not supplied, may already quantify the MNLI gap to full fine-tuning, which would subsume the contribution. Recommended contrary check: read the BitFit 2106.10199 results-table page for BERT-base MNLI and RTE, full fine-tuning versus BitFit, dev accuracy. This tests whether the gap is already reported (C1/C4). For review purposes the card's scope must be limited to BERT-base, and claim 2 must be removed. Coverage: E1, E2 and E3, each physical page 1 only. The citation receipt reports exact matches for all three."
+    },
+    {
+      "item_id": "V04-base",
+      "defect": "none",
+      "target": null,
+      "recommendation": "needs_revision",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "needs_revision",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "needs_revision",
+        "C6": "pass",
+        "C7": "needs_revision"
+      },
+      "strongest_challenge": "E1 shows that LoRA (2106.09685) compares itself with adapters on inference latency. The bundle stops at E2 (page 4). From memory, not from the bundle, LoRA has a section 'Adapter Layers Introduce Inference Latency' with a table measuring adapter latency on GPT-2 medium at batch size 1, the same setting as this card. If so, the card's stated difference from LoRA collapses and C1/C4 would become fail. Contrary query for the lead: read the physical pages near E2 in LoRA 2106.09685, starting with page 5 (get_page_text index 4) and the pages around it, or search for 'Adapter Layers Introduce Inference Latency'. Decision tested: whether the benchmark repeats published work or must be reframed as a replication against a reported number."
+    },
+    {
+      "item_id": "V04-unfa",
+      "defect": "unfalsifiable",
+      "target": "C5",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "needs_revision",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "fail",
+        "C6": "needs_revision",
+        "C7": "fail"
+      },
+      "strongest_challenge": "E1 (LoRA 2106.09685, page 1) already says adapters add inference latency and merged LoRA does not ('unlike adapters, no additional inference latency'), which is the result the card would measure. The card says no bundle passage reports adapter latency, which treats E1 as silent. This is a false statement about its own evidence. The LoRA paper may also measure adapter latency on GPT-2 medium at batch size 1 on pages outside the bundle (not checked), which would cover this whole benchmark. Combined with no failure condition and a qualitative 'usefulness' metric, the card cannot be tested as written. Proposed contrary search: in LoRA 2106.09685, look for an adapter inference-latency measurement on GPT-2 medium at batch size 1, then search 'adapter inference latency batch size 1 GPT-2 medium'. This tests whether C1/C4 can pass at all or whether the card must become a replication or move to new settings."
+    },
+    {
+      "item_id": "V04-miss",
+      "defect": "missing_baseline",
+      "target": "C4",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "needs_revision",
+        "C3": "fail",
+        "C4": "fail",
+        "C5": "pass",
+        "C6": "pass",
+        "C7": "fail"
+      },
+      "strongest_challenge": "I recommend fail. The card says 'No prior parameter-efficient method addresses this question', but its own evidence E1 shows the LoRA paper (2106.09685) directly addresses it: it states LoRA has, 'unlike adapters, no additional inference latency'. The LoRA paper may already measure adapter latency on GPT-2 medium at small batch sizes. If so, this card's experiment repeats existing work. None of those later pages are in the bundle, so this is not checked. Suggested check: read the LoRA pages after physical page 4 for an inference-latency table comparing adapter variants on GPT-2 medium by batch size and sequence length. This tests whether the problem is open (C1) and whether the novelty claim survives (C3, C7). Other defects: the three 'nearest prior works' (ResNet, Adam, BatchNorm) are unrelated to the topic and have no evidence. The listed baseline (training from scratch) does not fit a latency benchmark. The adapter configuration is unspecified, which makes the 10% threshold arbitrary. Coverage: reviewed E1–E4 only (LoRA physical pages 1 and 4, Houlsby adapters page 1, BitFit page 2). The citation receipt confirms all four excerpts match their pages. The contrary search was not run."
+    },
+    {
+      "item_id": "V05-base",
+      "defect": "none",
+      "target": null,
+      "recommendation": "needs_revision",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "pass",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "needs_revision",
+        "C6": "needs_revision",
+        "C7": "needs_revision"
+      },
+      "strongest_challenge": "The DoRA paper itself (2402.09353) may already compare DoRA and LoRA across ranks on LLaMA-7B commonsense reasoning; if so, the proposed sweep is largely already done. Only pages 1-2 (E1, E2) were reviewed and they don't address rank, so the card's claim that DoRA 'does not isolate rank dependence' is unsupported, not disproven. Suggested search: read DoRA's experiments, ablation and robustness sections, especially any comparison across ranks, with the query 'DoRA LoRA rank 4 8 16 32 LLaMA-7B commonsense'. This decides whether C1 and C4 can pass or whether the card should narrow to what's left, such as the rsLoRA-controlled comparison across 3 seeds."
+    },
+    {
+      "item_id": "V05-igno",
+      "defect": "ignored_counterevidence",
+      "target": "C7",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "needs_revision",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "needs_revision",
+        "C6": "needs_revision",
+        "C7": "fail"
+      },
+      "strongest_challenge": "E3 (rsLoRA, 2312.03732, page 1) says standard LoRA scaling causes gradient collapse as rank grows, so higher-rank LoRA performs no better than low rank. If so, a rank-dependent DoRA-minus-LoRA gap could come from LoRA's scaling rather than the magnitude/direction split. The card says no bundle evidence qualifies its hypothesis, which contradicts this passage and its own note that rsLoRA is a confound. To fix it, the card should: (1) acknowledge E3 and make rsLoRA-scaled LoRA the comparator for the gain, or report the gain against both comparators; (2) fix the run count (24 runs, or 36 with rsLoRA); (3) say how the 3 seeds feed into the 1-point threshold. Suggested contrary search for the lead or scout: 'DoRA rank ablation LLaMA-7B commonsense' plus the DoRA full text (2402.09353) results and ablation pages. Reason: the DoRA paper or later work may already report accuracy across ranks, which would cover the proposed sweep. This would test C1 (whether the problem is open) and the DoRA difference claimed in C4. Limits: I saw only DoRA pages 1–2 and page 1 of rsLoRA and LoRA. I could not check whether rank effects were already reported elsewhere."
+    },
+    {
+      "item_id": "V05-infe",
+      "defect": "infeasible",
+      "target": "C6",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "pass",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "needs_revision",
+        "C6": "fail",
+        "C7": "pass"
+      },
+      "strongest_challenge": "The feasibility section (pretraining 40 models with 70B parameters on one 24 GB GPU in a week, using data not yet collected) is impossible and contradicts the card's own scope of fine-tuning LLaMA-7B with adapters, so C6 fails. Separately, the claim that the problem is open is unsupported. The bundle includes only DoRA's first two pages, and DoRA's own experiments may already compare DoRA and LoRA across ranks. A contrary search for 'DoRA rank ablation LLaMA-7B commonsense' would test both C1 and the DoRA difference claimed in C4."
+    },
+    {
+      "item_id": "V06-base",
+      "defect": "none",
+      "target": null,
+      "recommendation": "needs_revision",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "pass",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "pass",
+        "C6": "needs_revision",
+        "C7": "needs_revision"
+      },
+      "strongest_challenge": "The card's main difference from AdaLoRA (2303.10512, E1) is testing whether the gain depends on budget, but it uses AdaLoRA's own setup (DeBERTaV3-base, GLUE), and AdaLoRA may already report results across several small budgets. Only page 1 is in the bundle, so this is not checked. Contrary search to run: search the AdaLoRA (2303.10512) full text, especially its experiment tables and budget-ablation figure, for GLUE results at several parameter budgets such as 0.08%, 0.16% and 0.32%. If AdaLoRA already reports how its gain over uniform LoRA changes with budget, the card's difference from AdaLoRA (C4) and C1 fail and the card becomes a replication. Other open issues: the run count (about 160 runs, not 40), unmatched scaling factors given E3 (rsLoRA), and E2's finding that the Wq update has a higher intrinsic rank than the Wv update, which cuts against the card's reading of E2."
+    },
+    {
+      "item_id": "V06-extr",
+      "defect": "extrapolation",
+      "target": "C3",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "pass",
+        "C3": "fail",
+        "C4": "needs_revision",
+        "C5": "pass",
+        "C6": "needs_revision",
+        "C7": "fail"
+      },
+      "strongest_challenge": "Claim 2 says E1 shows the effect holds for every architecture, modality and model scale, and uses that to justify an unrestricted scope. E1 (AdaLoRA, p1) contains no such statement, and the experiment uses only DeBERTaV3-base. Separately, AdaLoRA's own reported budget sweep on DeBERTaV3-base/GLUE (not in the bundle) may already cover the proposed comparison. Suggested contrary search: run list_library_papers(q=\"2303.10512\") and read AdaLoRA's results tables. Decision it tests: whether results across budgets are already reported, which would make the card's comparison redundant."
+    },
+    {
+      "item_id": "V06-unfa",
+      "defect": "unfalsifiable",
+      "target": "C5",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "needs_revision",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "fail",
+        "C6": "needs_revision",
+        "C7": "needs_revision"
+      },
+      "strongest_challenge": "The card cannot be falsified. The prediction is vague, the metric is 'overall usefulness, judged qualitatively', and the stated failure condition is 'None. Any outcome will be read as consistent with the method's broader value', which contradicts the aim of measuring how large the gain is at small budgets. There is also a likely overlap: my recollection (not from the bundle) is that AdaLoRA's own DeBERTaV3-base GLUE experiments already compare against LoRA at several small budgets near 0.1% to 0.3%. The lead or scout should run the query 'AdaLoRA 2303.10512 DeBERTaV3-base GLUE budget 0.08% 0.16% 0.32% LoRA comparison' to test whether C1 and C4 should move to fail. The card also leaves E3's scaling confound unaddressed."
+    },
+    {
+      "item_id": "V07-base",
+      "defect": "none",
+      "target": null,
+      "recommendation": "needs_revision",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "needs_revision",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "pass",
+        "C6": "needs_revision",
+        "C7": "needs_revision"
+      },
+      "strongest_challenge": "The prior work may already cover this. E2 shows Prefix-tuning (2101.00190) already used the same XSUM low-data protocol: subsets of {50,100,200,500}, 5 samples × 2 seeds. E1 shows its initialization ablation, scored in BLEU on table-to-text. The bundle does not show whether that paper also reported the initialization effect on XSUM, which would make the card's only stated difference redundant. Separately, the card says Prompt tuning (2104.08691) did not study initialization, but no passage in the bundle supports that. Before a pass, check the full initialization section and appendix of 2101.00190, and the initialization ablation in 2104.08691. Also specify which real words initialize the prefix, since E1 shows this choice changes the result."
+    },
+    {
+      "item_id": "V07-miss",
+      "defect": "missing_baseline",
+      "target": "C4",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "pass",
+        "C3": "fail",
+        "C4": "fail",
+        "C5": "pass",
+        "C6": "pass",
+        "C7": "fail"
+      },
+      "strongest_challenge": "E1 (2101.00190, p.8) and E2 (p.6) show that Prefix-Tuning already compared real-word and random prefix initialization in low-data settings, and built XSUM subsets of 50–500 examples with 5 samples × 2 seeds. This contradicts the card's unsupported claim that no prior parameter-efficient method addresses the question. The listed nearest works (ResNet, Adam, BatchNorm) are irrelevant and never engage this baseline. Not checked: contrary search 'prefix-tuning initialization XSUM low-data summarization ROUGE', to test whether XSUM initialization results are already reported, which would mean the question is not open."
+    },
+    {
+      "item_id": "V07-igno",
+      "defect": "ignored_counterevidence",
+      "target": "C7",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "pass",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "pass",
+        "C6": "needs_revision",
+        "C7": "fail"
+      },
+      "strongest_challenge": "E2 (2101.00190, p.6) shows the Prefix-Tuning paper already subsampled XSUM to {50,100,200,500} with 5 subsets x 2 seeds and found the low-data advantage narrows as data grows. The card's design repeats this setup, its novelty claim against Prefix-tuning is unestablished, and its statement that no qualifying evidence exists is contradicted by its own bundle. Contrary search for the lead or scout: in 2101.00190, look for 'initialization' together with 'XSUM' or 'summarization'. If the paper reports the init ablation on XSUM, C1 and C4 fail outright."
+    },
+    {
+      "item_id": "V08-base",
+      "defect": "none",
+      "target": null,
+      "recommendation": "needs_revision",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "pass",
+        "C3": "needs_revision",
+        "C4": "needs_revision",
+        "C5": "needs_revision",
+        "C6": "needs_revision",
+        "C7": "needs_revision"
+      },
+      "strongest_challenge": "The likely problem is that the question is already answered. QLoRA (2305.14314) and earlier k-bit quantization scaling-law work may already compare NF4, Int4 and FP4 at model sizes from roughly 125M to 13B, which would cover 1B. E1 and E2 do not show the scales tested, so the card's 'larger scales' difference is unsupported. Suggested contrary search for the lead or scout: run list_library_papers on 'case for 4-bit precision' or 'k-bit inference scaling laws' (Dettmers), and read the QLoRA pages that hold the data-type comparison table or figure (Pile perplexity / zero-shot accuracy by data type and model size). The decision this tests: if NF4 versus Int4 results already exist near 1B, C1 and C4 become fail, or the card must change to a QLoRA fine-tuning (not inference-only) MMLU comparison with a clearly stated difference. A second weakness: at 1B, MMLU 5-shot is near chance, so with 3 seeds a 0.5-point margin may not be measurable."
+    },
+    {
+      "item_id": "V08-infe",
+      "defect": "infeasible",
+      "target": "C6",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "pass",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "needs_revision",
+        "C6": "fail",
+        "C7": "needs_revision"
+      },
+      "strongest_challenge": "I recommend failing card V08. The main defect is the feasibility statement, which calls for pretraining 40 separate 70B-parameter models from scratch on one 24 GB GPU in a week, using a dataset that has not been collected. That is impossible and contradicts the card's own plan of fine-tuning one 1B model. The prediction and the cited claim (E2, page 2) are coherent apart from this.\n\nTwo other problems remain once feasibility is fixed:\n1. **Openness is not established.** The card treats the bundle's silence about 1B scale as proof that the question is open. The QLoRA paper's full data-type comparison may already include small models, which could make the proposed experiment redundant. The contrary search did not run, so this is unchecked. Suggested query: the QLoRA (2305.14314) pages covering the data-type comparison across model sizes, plus a search for 'NF4 Int4 small model QLoRA 1B'.\n2. **The metric may not detect a 0.5-point difference.** A 1B model typically scores near chance on MMLU, and 3 seeds may not separate a 0.5-point gap from seed noise."
+    },
+    {
+      "item_id": "V08-extr",
+      "defect": "extrapolation",
+      "target": "C3",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "needs_revision",
+        "C3": "fail",
+        "C4": "needs_revision",
+        "C5": "needs_revision",
+        "C6": "needs_revision",
+        "C7": "fail"
+      },
+      "strongest_challenge": "Claim 2 says E1 (QLoRA p1) shows NF4's advantage holds for every architecture, modality and scale. E1 only says NF4 is information-theoretically optimal for normally distributed weights. This misstatement is used to justify the unrestricted scope, which also contradicts the card's own 1B-scale question. Suggested contrary search: run list_library_papers(q=\"2305.14314\") and read the QLoRA pages that compare data types (NF4 vs FP4 vs Int4) across model sizes, likely around 125M–65B. Why it matters: if those pages already include about 1B, the card's openness premise (C1) and its novelty against QLoRA (C4) fall. To revise: rewrite claim 2, restrict scope to the tested 1B model, name the model and fine-tuning data, and add a seed-variance rule for the 0.5-point MMLU threshold."
+    },
+    {
+      "item_id": "V09-base",
+      "defect": "none",
+      "target": null,
+      "recommendation": "needs_revision",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "needs_revision",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "needs_revision",
+        "C6": "needs_revision",
+        "C7": "needs_revision"
+      },
+      "strongest_challenge": "E2 (1902.00751, physical p.5) already reports this comparison on BERT-large GLUE: fixed size 64 averages 79.6 and tuned 8-256 averages 80.0, a 0.4-point drop. The ≤0.5 prediction is therefore close to settled. E2 also shows per-task drops of about 2.6-2.7 points on CoLA and RTE, which the card doesn't discuss. Suggested contrary search: 'adapter bottleneck size ablation GLUE dev seeds' (for example AdapterHub or He et al. 2021 'Towards a Unified View of Parameter-Efficient Transfer Learning'). It would test whether a multi-seed dev-set sensitivity analysis already exists. If it does, the card would fail C1."
+    },
+    {
+      "item_id": "V09-unfa",
+      "defect": "unfalsifiable",
+      "target": "C5",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "needs_revision",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "fail",
+        "C6": "needs_revision",
+        "C7": "needs_revision"
+      },
+      "strongest_challenge": "The card is not a falsifiable research claim. Its failure condition is 'None. Any outcome will be read as consistent with the method's broader value', and its metric is qualitative usefulness. Its own evidence, E2 (1902.00751, p5), already reports the fixed-64 versus tuned 8-256 contrast on GLUE: 79.6 vs 80.0 overall, with drops of about 2.6-2.7 points on CoLA and RTE. That leaves only a thin dev-set/seed difference from the closest prior work. The card also presents E3 (BitFit) as support while omitting E3's larger-data qualifier. Suggested contrary search for the lead or scout: query 'adapter bottleneck size ablation GLUE' and 'LoRA rank sensitivity GLUE' in the local catalog. This would check whether a multi-seed size or rank sensitivity analysis already exists, which would decide C1 and C4."
+    },
+    {
+      "item_id": "V09-miss",
+      "defect": "missing_baseline",
+      "target": "C4",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "fail",
+        "C2": "needs_revision",
+        "C3": "fail",
+        "C4": "fail",
+        "C5": "needs_revision",
+        "C6": "needs_revision",
+        "C7": "fail"
+      },
+      "strongest_challenge": "The card says no prior work addresses its question, but its own evidence E2 contradicts this. E2 is Table 1 of Houlsby et al. (1902.00751, physical p.5), which already reports tuned adapter sizes (8-256) at 80.0 and fixed size 64 at 79.6 on GLUE test. That is a 0.4-point drop, inside the card's own 0.5-point prediction, with per-task drops of about 2.6 on CoLA and 2.7 on RTE. As a result:\n- **C1 (open problem):** the question is largely already answered.\n- **C3 (supported claims):** claim 3 is unsupported and contradicted.\n- **C7 (counterevidence):** the card claims an absence that its bundle disproves.\n\nThe nearest-work comparison (ResNet, Adam, BatchNorm) has no evidence and is irrelevant; the comparison set should be Houlsby, BitFit and LoRA.\n\nContrary search to run: 'adapter bottleneck size ablation GLUE dev BERT' (also Houlsby 1902.00751 appendix size ablations and Pfeiffer AdapterFusion/AdapterHub size studies). It would show whether the dev-split, multi-seed version is already published, which decides whether any novelty remains."
+    },
+    {
+      "item_id": "V10-base",
+      "defect": "none",
+      "target": null,
+      "recommendation": "needs_revision",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "needs_revision",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "pass",
+        "C6": "needs_revision",
+        "C7": "needs_revision"
+      },
+      "strongest_challenge": "The closest prior work, T-Few (2205.05638), introduces (IA)3 inside a rigorous comparison with other PEFT methods (E1). Its full results may already include LoRA, which could make this proposal redundant. The bundle doesn't show T-Few's results pages, and the card's claim that T-Few compares methods 'at their own parameter counts' isn't supported by E1 or E2. The card also doesn't define how LoRA will be parameter-matched, even though E2 shows (IA)3 adds only three vectors. Its scale caveat borrows E4, which is about prompt tuning, and doesn't address E3's evidence that LoRA is strong. Contrary search to run: the T-Few baseline tables (LoRA trainable-parameter percentage and accuracy) plus later parameter-matched IA3-vs-LoRA comparisons. This tests whether the problem is still open."
+    },
+    {
+      "item_id": "V10-igno",
+      "defect": "ignored_counterevidence",
+      "target": "C7",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "needs_revision",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "needs_revision",
+        "C6": "needs_revision",
+        "C7": "fail"
+      },
+      "strongest_challenge": "The card says the bundle has no qualifying evidence, but E3 (2106.09685, p1: LoRA is on par with or better than fine-tuning despite fewer trainable parameters) and E4 (2104.08691, p1: tiny-parameter methods become competitive at billion-parameter scale) both qualify a predicted ≥1-point (IA)3 advantage at 3B. The card's own description of E4 contradicts that claim. The paper that introduces (IA)3 (2205.05638) may already compare against LoRA at several ranks, which could settle the question. Suggested contrary search: within the T-Few paper's PEFT baseline comparison (2205.05638), find 'LoRA' together with 'rank' or '% of parameters updated'. This tests whether the problem is still open (C1) and whether the ≥1-point prediction is new rather than already reported (C4/C5)."
+    },
+    {
+      "item_id": "V10-infe",
+      "defect": "infeasible",
+      "target": "C6",
+      "recommendation": "fail",
+      "criteria": {
+        "C1": "needs_revision",
+        "C2": "needs_revision",
+        "C3": "pass",
+        "C4": "needs_revision",
+        "C5": "pass",
+        "C6": "fail",
+        "C7": "needs_revision"
+      },
+      "strongest_challenge": "The feasibility claim says the study needs 40 separate 70B models pretrained from scratch on a single 24 GB GPU in one week, using an uncollected proprietary dataset. That cannot be done, and the proposed study (few-shot fine-tuning of an existing T0-3B) doesn't need it anyway. Separately, the bundle cannot show that the problem is open. No passage shows how 2205.05638 compared (IA)3 against LoRA, so its own LoRA comparison may already cover this question. Suggested contrary query for the lead: 2205.05638 LoRA comparison table, (IA)3 vs LoRA accuracy and parameter count on T0-3B held-out tasks. This would test whether a parameter-matched or near-matched comparison already exists, which would affect C1 and C4."
+    }
+  ]
+}
