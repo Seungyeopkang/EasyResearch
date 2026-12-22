@@ -1,0 +1,14 @@
+[
+  {"title": "Efficient Transformers: A Survey",
+   "topic": "Reducing the quadratic time and memory cost of self-attention in Transformer models, for example with sparse, low-rank, kernel-based or recurrent attention, so they scale to long sequences."},
+  {"title": "Retrieval-Augmented Generation for Large Language Models: A Survey",
+   "topic": "Improving large language model answers by retrieving external documents at inference time and conditioning generation on them, including retriever design, augmentation and evaluation."},
+  {"title": "Knowledge Distillation: A Survey",
+   "topic": "Training a small student neural network to mimic a larger teacher network's outputs or internal representations to compress models while keeping accuracy."},
+  {"title": "A Survey on Vision Transformer",
+   "topic": "Applying self-attention Transformer architectures, originally from NLP, to computer vision tasks such as image classification, detection and segmentation."},
+  {"title": "Parameter-Efficient Fine-Tuning for Large Models: A Comprehensive Survey",
+   "topic": "Adapting large pretrained models to downstream tasks by training only a small number of added or selected parameters, such as adapters, low-rank updates or soft prompts."},
+  {"title": "A Survey on Evaluation of Large Language Models",
+   "topic": "How to evaluate large language models: which tasks, benchmarks and evaluation methods measure their capabilities, robustness, bias and safety."}
+]

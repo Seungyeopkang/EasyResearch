@@ -3,6 +3,7 @@ import {experimentFailureMessage, mountResearchExperiment} from '/assets/researc
 import {mountResearchManuscript} from '/assets/research-manuscript.js';
 
 const APPROVALS = '/api/research-approvals';
+const BULK_ACTIONS = new Set(['search_literature', 'get_related']);
 const CYCLES = '/api/research-cycles';
 const GATE_POLICY = '/api/research-gate-policy';
 const PAGE_SIZE = 20;
@@ -90,6 +91,7 @@ export async function showClaudeResearch({api, post, esc, $, heading}, approvalI
         <p>받는 곳과 전송할 내용을 확인하고 결정하세요. 승인된 요청은 한 번 실행할 수 있습니다.</p>
         <p id="transfers-status" role="status"></p>
         <ul class="claude-item-list" id="transfers-list"></ul>
+        <div class="actions" id="transfers-bulk"></div>
         <div id="transfer-detail"></div>
       </section>
       <section class="card card-pad" aria-labelledby="cycle-heading">
@@ -154,6 +156,10 @@ export async function showClaudeResearch({api, post, esc, $, heading}, approvalI
         data-transfer="${esc(item.request_id)}">${esc(item.tool)} · ${esc(label(item.status))}</button>
         <span>${esc(item.request_id.slice(0, 8))} · ${esc(displayTime(item.created_at))}</span></li>`).join('');
       transferStatus.textContent = message || (requests.length ? `전송 요청 ${requests.length}개` : '대기 중인 요청이 없습니다.');
+      const searches = requests.filter(item => item.status === 'approval_required' && BULK_ACTIONS.has(item.action));
+      node('#transfers-bulk').innerHTML = searches.length > 1
+        ? `<button type="button" class="secondary" id="transfers-bulk-open">외부 검색 ${searches.length}건 모아 보기</button>` : '';
+      if (searches.length > 1) node('#transfers-bulk-open').onclick = () => openBulk(searches.map(item => item.request_id));
     } catch {
       if (root.isConnected && version === transferListVersion) transferStatus.textContent = '전송 요청을 불러오지 못했습니다. 새로고침하세요.';
     } finally {
@@ -193,6 +199,60 @@ export async function showClaudeResearch({api, post, esc, $, heading}, approvalI
     } catch {
       if (version === previewVersion) preview.textContent = '전송 요청을 열 수 없습니다. 목록을 새로고침하세요.';
     }
+  }
+
+  // Public literature searches only: every preview is shown in full before one approval covers them.
+  // Each decision still sends the hash of the exact preview displayed here.
+  async function openBulk(ids) {
+    selectedTransferId = null;
+    const version = ++previewVersion;
+    preview.textContent = '검색 요청 내용을 불러오는 중입니다.';
+    let items;
+    try {
+      items = (await Promise.all(ids.map(id => api(`${APPROVALS}/${encodeURIComponent(id)}`))))
+        .filter(item => item.status === 'approval_required' && BULK_ACTIONS.has(item.action) && item.hash);
+    } catch {
+      if (version === previewVersion) preview.textContent = '검색 요청을 불러오지 못했습니다. 목록을 새로고침하세요.';
+      return;
+    }
+    if (!root.isConnected || version !== previewVersion) return;
+    if (!items.length) { preview.textContent = '승인할 검색 요청이 없습니다.'; return; }
+    preview.innerHTML = `<section class="claude-detail" aria-labelledby="bulk-title">
+      <h3 id="bulk-title" tabindex="-1">외부 검색 ${items.length}건 한꺼번에 검토</h3>
+      <p>아래 요청은 공개 문헌 검색어만 OpenAlex로 보냅니다. 받는 곳과 전송 내용을 모두 확인한 뒤 결정하세요. 개인 자료를 보내는 요청은 여기에 포함되지 않습니다.</p>
+      <ol class="claude-bulk-list">${items.map(item => `<li>
+        <div><code>${esc(item.request_id.slice(0, 8))}</code> · ${esc(item.tool)} · 만료 ${esc(displayTime(item.expires_at))}</div>
+        <div>받는 곳: ${esc(item.destination)}</div>
+        <details><summary>전송할 내용</summary><pre tabindex="0">${esc(item.preview)}</pre></details>
+      </li>`).join('')}</ol>
+      <div class="actions">
+        <button type="button" class="secondary" data-bulk="reject">모두 거절</button>
+        <button type="button" class="primary" data-bulk="approve">${items.length}건 모두 승인</button>
+      </div>
+      <p id="bulk-status" role="status"></p>
+    </section>`;
+    node('#bulk-title').focus();
+    preview.querySelectorAll('[data-bulk]').forEach(button => {
+      button.onclick = async () => {
+        const decision = button.dataset.bulk;
+        preview.querySelectorAll('[data-bulk]').forEach(b => { b.disabled = true; });
+        let done = 0;
+        const failed = [];
+        for (const item of items) {
+          try {
+            await post(`${APPROVALS}/${encodeURIComponent(item.request_id)}/decision`, {hash: item.hash, decision});
+            done += 1;
+          } catch {
+            failed.push(item.request_id.slice(0, 8));
+          }
+        }
+        if (!root.isConnected) return;
+        const verb = decision === 'approve' ? '승인' : '거절';
+        const summary = `${done}건을 ${verb}했습니다.` + (failed.length ? ` ${failed.length}건은 바뀌었거나 만료되어 처리하지 못했습니다: ${failed.join(', ')}` : '');
+        node('#bulk-status').textContent = summary;
+        await loadTransfers(summary);
+      };
+    });
   }
 
   async function decide(item, decision, version) {

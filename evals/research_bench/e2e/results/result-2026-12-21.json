@@ -1,0 +1,251 @@
+{
+  "benchmark": "B4 multi-topic end-to-end",
+  "date": "2026-12-21",
+  "claude": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "pro"
+    },
+    "cli_version": "2.1.319 (Claude Code)"
+  },
+  "summary": {
+    "topics": 5,
+    "furthest_stage_counts": {
+      "verification": 5
+    },
+    "mean_openalex_approvals": 5.6,
+    "mean_human_resumes": 3.0,
+    "mean_cost_usd_equivalent": 7.759,
+    "mean_active_minutes": 5.7,
+    "worker_calls": {
+      "citation-checker": 5,
+      "hypothesis-builder": 5,
+      "literature-scout": 14,
+      "paper-analyst": 18,
+      "verifier": 1
+    }
+  },
+  "runs": [
+    {
+      "id": "T1",
+      "topic": "소형 언어모델에서 지식 증류가 미세조정 대비 다운스트림 정확도와 추론 비용에 미치는 영향",
+      "cycle_id": "c6ed2507-9d50-45a2-af08-380b20bc86ee",
+      "stage_events": [
+        "planning",
+        "literature_search",
+        "close_reading",
+        "hypothesis",
+        "verification",
+        "planning",
+        "literature_search"
+      ],
+      "furthest_stage": "verification",
+      "revision": 7,
+      "human_resumes": 3,
+      "workers": {
+        "paper-analyst": 3,
+        "citation-checker": 1,
+        "hypothesis-builder": 1,
+        "verifier": 1
+      },
+      "tools": {
+        "research_approved_guidance": 2,
+        "research_cycle_create": 1,
+        "research_workflow_action": 7,
+        "search_literature": 7,
+        "approval_status": 9,
+        "research_import_public_arxiv": 3,
+        "get_page_text": 21,
+        "Agent": 6,
+        "read_paper_pages": 5,
+        "verify_quote": 17,
+        "get_paper_profile": 3,
+        "failure_ledger_read": 1,
+        "lessons_read": 1,
+        "research_verification_preview": 2,
+        "research_workflow_get": 1
+      },
+      "verify_quote_calls": 17,
+      "arxiv_imports": 3,
+      "openalex_requests": 7,
+      "cost_usd_equivalent": 6.405,
+      "active_minutes": 7.1
+    },
+    {
+      "id": "T2",
+      "topic": "검색 증강 생성(RAG)에서 검색 문서 수가 답변 환각률에 미치는 영향",
+      "cycle_id": "0d83a9f8-c002-499d-ad8e-7a5525f25e58",
+      "stage_events": [
+        "planning",
+        "literature_search",
+        "close_reading",
+        "hypothesis",
+        "verification"
+      ],
+      "furthest_stage": "verification",
+      "revision": 5,
+      "human_resumes": 3,
+      "workers": {
+        "literature-scout": 3,
+        "paper-analyst": 4,
+        "citation-checker": 1,
+        "hypothesis-builder": 1
+      },
+      "tools": {
+        "research_approved_guidance": 2,
+        "research_cycle_create": 1,
+        "research_workflow_action": 5,
+        "Agent": 9,
+        "search_literature": 5,
+        "research_experiment_status": 2,
+        "approval_status": 8,
+        "research_import_public_arxiv": 4,
+        "get_page_text": 16,
+        "read_paper_pages": 8,
+        "research_workflow_get": 1,
+        "verify_quote": 16,
+        "failure_ledger_read": 1,
+        "lessons_read": 1,
+        "list_gaps": 4,
+        "research_verification_preview": 1
+      },
+      "verify_quote_calls": 16,
+      "arxiv_imports": 4,
+      "openalex_requests": 5,
+      "cost_usd_equivalent": 10.565,
+      "active_minutes": 5.7
+    },
+    {
+      "id": "T3",
+      "topic": "적은 학습 데이터에서 비전 트랜스포머와 CNN의 이미지 분류 정확도 비교",
+      "cycle_id": "69c1adbf-019d-4ebe-a621-c4472440174e",
+      "stage_events": [
+        "planning",
+        "literature_search",
+        "close_reading",
+        "hypothesis",
+        "verification"
+      ],
+      "furthest_stage": "verification",
+      "revision": 5,
+      "human_resumes": 3,
+      "workers": {
+        "literature-scout": 3,
+        "paper-analyst": 4,
+        "citation-checker": 1,
+        "hypothesis-builder": 1
+      },
+      "tools": {
+        "research_approved_guidance": 1,
+        "research_cycle_create": 1,
+        "research_workflow_action": 5,
+        "Agent": 9,
+        "search_literature": 5,
+        "approval_status": 8,
+        "research_import_public_arxiv": 4,
+        "get_page_text": 11,
+        "read_paper_pages": 7,
+        "verify_quote": 16,
+        "get_paper_profile": 1,
+        "failure_ledger_read": 1,
+        "lessons_read": 1,
+        "research_workflow_get": 1,
+        "research_verification_preview": 1
+      },
+      "verify_quote_calls": 16,
+      "arxiv_imports": 4,
+      "openalex_requests": 5,
+      "cost_usd_equivalent": 13.553,
+      "active_minutes": 6.0
+    },
+    {
+      "id": "T4",
+      "topic": "어댑터와 LoRA의 파라미터 수 대비 GLUE 성능 비교",
+      "cycle_id": "2b267139-6f85-4a54-bc87-d20f52435432",
+      "stage_events": [
+        "planning",
+        "literature_search",
+        "close_reading",
+        "hypothesis",
+        "verification"
+      ],
+      "furthest_stage": "verification",
+      "revision": 5,
+      "human_resumes": 3,
+      "workers": {
+        "literature-scout": 5,
+        "paper-analyst": 2,
+        "citation-checker": 1,
+        "hypothesis-builder": 1
+      },
+      "tools": {
+        "research_approved_guidance": 1,
+        "research_cycle_create": 1,
+        "research_workflow_action": 5,
+        "Agent": 9,
+        "search_literature": 5,
+        "approval_status": 6,
+        "list_library_papers": 2,
+        "research_import_public_arxiv": 2,
+        "get_page_text": 13,
+        "read_paper_pages": 2,
+        "get_paper_profile": 2,
+        "verify_quote": 15,
+        "research_workflow_get": 1,
+        "failure_ledger_read": 1,
+        "lessons_read": 1,
+        "research_verification_preview": 1
+      },
+      "verify_quote_calls": 15,
+      "arxiv_imports": 2,
+      "openalex_requests": 5,
+      "cost_usd_equivalent": 3.8,
+      "active_minutes": 5.1
+    },
+    {
+      "id": "T5",
+      "topic": "긴 시퀀스에서 선형 어텐션 근사가 언어모델 품질에 미치는 영향",
+      "cycle_id": "9a844a3a-ccde-4c3b-89db-b79bed6030c9",
+      "stage_events": [
+        "planning",
+        "literature_search",
+        "close_reading",
+        "hypothesis",
+        "verification"
+      ],
+      "furthest_stage": "verification",
+      "revision": 5,
+      "human_resumes": 3,
+      "workers": {
+        "literature-scout": 3,
+        "paper-analyst": 5,
+        "citation-checker": 1,
+        "hypothesis-builder": 1
+      },
+      "tools": {
+        "research_approved_guidance": 2,
+        "research_cycle_create": 1,
+        "research_workflow_action": 5,
+        "Agent": 10,
+        "search_literature": 6,
+        "approval_status": 10,
+        "research_import_public_arxiv": 5,
+        "get_page_text": 23,
+        "research_workflow_get": 2,
+        "read_paper_pages": 4,
+        "verify_quote": 5,
+        "get_paper_profile": 4,
+        "failure_ledger_read": 1,
+        "lessons_read": 1,
+        "research_verification_preview": 1
+      },
+      "verify_quote_calls": 5,
+      "arxiv_imports": 5,
+      "openalex_requests": 6,
+      "cost_usd_equivalent": 4.47,
+      "active_minutes": 4.8
+    }
+  ]
+}

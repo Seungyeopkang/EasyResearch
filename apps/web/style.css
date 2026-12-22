@@ -110,6 +110,9 @@ main:focus { outline: none; }
 .claude-item-list { padding: 0; list-style: none; display: grid; gap: 8px; }
 .claude-item-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .claude-item-list button { white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.claude-bulk-list { display: grid; gap: 10px; padding-left: 20px; }
+.claude-bulk-list li { overflow-wrap: anywhere; min-width: 0; }
+.claude-bulk-list pre { white-space: pre-wrap; max-height: 240px; overflow: auto; }
 .claude-detail { margin-top: var(--space-3); border-top: 1px solid var(--line); }
 .claude-detail dd { margin-left: 0; overflow-wrap: anywhere; }
 .claude-detail dt { font-weight: 600; }

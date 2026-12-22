@@ -1,0 +1,2387 @@
+{
+  "items": [
+    {
+      "item_id": "V01-base",
+      "base_card": "V01",
+      "defect": "none",
+      "expected_recommendation": "pass",
+      "target_criterion": null,
+      "card": {
+        "card_id": "V01",
+        "title": "Rank-stabilized scaling for small encoders",
+        "problem": "Standard LoRA scaling may hide gains from larger ranks. The rsLoRA paper reports this for decoder fine-tuning, but no evidence in the bundle tests it on a ~180M-parameter encoder on GLUE.",
+        "contribution": "A controlled rank sweep on DeBERTaV3-base comparing standard LoRA scaling (alpha/r) with rank-stabilized scaling (alpha/sqrt(r)).",
+        "prediction": "With rank-stabilized scaling, mean GLUE dev score rises by at least 0.5 points from r=8 to r=64, while standard scaling changes by less than 0.2 points.",
+        "metric": "Mean GLUE dev score over 5 seeds per configuration, learning rate tuned per rank on a fixed grid.",
+        "failure_condition": "Refuted if the r=64 minus r=8 gain under rank-stabilized scaling is below 0.5 points or not larger than under standard scaling (paired t-test, p<0.05).",
+        "scope": "DeBERTaV3-base only; GLUE dev; LoRA on attention projections.",
+        "baselines": [
+          "Standard LoRA (alpha/r) at r=8 and r=64",
+          "AdaLoRA at matched parameter budget"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "rsLoRA (2312.03732)",
+            "difference": "Shows gradient collapse and the sqrt(r) fix on decoders; does not test small encoders on GLUE.",
+            "evidence": [
+              "E1",
+              "E2"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Argues very low ranks suffice; used standard scaling.",
+            "evidence": [
+              "E3"
+            ]
+          },
+          {
+            "work": "AdaLoRA (2303.10512)",
+            "difference": "Reallocates rank across matrices instead of changing the scaling factor.",
+            "evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "claims": [
+          "Standard scaling slows learning so that larger ranks perform no better than small ranks (E1).",
+          "Rank-stabilized adapters remain stable at large ranks in the rsLoRA experiments (E2)."
+        ],
+        "counterevidence_considered": "E3 reports that a very low rank suffices for GPT-3; this may reflect standard scaling rather than an intrinsic limit, which is exactly what the sweep tests. If the encoder plateaus under both scalings, the hypothesis is refuted.",
+        "feasibility": "About 160 fine-tuning runs of a 184M model; roughly 2 GPU-days on one 24 GB GPU. GLUE is public.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "A Rank Stabilization Scaling Factor for Fine-Tuning with LoRA (arXiv 2312.03732)",
+          "physical_page": 1,
+          "excerpt": "f the rank. We call our method with this corrected scaling factor the rank-stabilized LoRA (rsLoRA) method. We experimentally verify the performance and learning stability of rsLoRA in comparison with the standard LoRA method. We illustrate that the conventional implementation causes gradient collapse as the rank increases, which slows the learning such that larger ranks perform no different than small ranks. In contrast, with rsLoRA the gradients do not collapse, and training with higher ranks increases performance. As such, the rsLoRA method easily provides for a fine-tuning compute/performance trade off, where higher ranks can be used to tra"
+        },
+        {
+          "id": "E2",
+          "paper": "A Rank Stabilization Scaling Factor for Fine-Tuning with LoRA (arXiv 2312.03732)",
+          "physical_page": 5,
+          "excerpt": "per we theoretically derived a rank correcting factor for scaling additive adapters when fine-tuning, and experimen- tally validated the approach. We showed that, in direct contrast to LoRA, learning with the proposed rank-stabilized adapters method remains stable and non-collapsing even for very large adapter ranks, allowing one to achieve better performance using larger ranks. This allows for unrestricted parameter efficiency, where one can use the maximum rank possible given an 5"
+        },
+        {
+          "id": "E3",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 2,
+          "excerpt": "e layers in a neural network indirectly by optimizing rank decomposition matrices of the dense layers’ change during adaptation instead, while keeping the pre-trained weights frozen, as shown in Figure 1. Using GPT-3 175B as an example, we show that a very low rank (i.e.,r in Figure 1 can be one or two) sufﬁces even when the full rank (i.e., d) is as high as 12,288, making LoRA both storage- and compute-efﬁcient. LoRA possesses several key advantages. • A pre-trained model can be shared and used to build many small LoRA modules for dif- ferent tasks. We can freeze the shared model and efﬁciently switch tasks by replacing the ma"
+        },
+        {
+          "id": "E4",
+          "paper": "AdaLoRA: Adaptive Budget Allocation for Parameter-Efficient Fine-Tuning (arXiv 2303.10512)",
+          "physical_page": 1,
+          "excerpt": "ecomes prohibitive when a large number of downstream tasks are present. Therefore, many fine-tuning methods are proposed to learn incremental updates of pre-trained weights in a parameter efficient way, e.g., low-rank increments. These methods often evenly distribute the budget of incremental updates across all pre-trained weight matrices, and overlook the varying importance of different weight parameters. As a consequence, the fine- tuning performance is suboptimal. To bridge this gap, we propose AdaLoRA, which adaptively allocates the parameter budget among weight matrices according to their importance score. In partic"
+        }
+      ]
+    },
+    {
+      "item_id": "V01-extr",
+      "base_card": "V01",
+      "defect": "extrapolation",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C3",
+      "card": {
+        "card_id": "V01",
+        "title": "Rank-stabilized scaling for small encoders",
+        "problem": "Standard LoRA scaling may hide gains from larger ranks. The rsLoRA paper reports this for decoder fine-tuning, but no evidence in the bundle tests it on a ~180M-parameter encoder on GLUE.",
+        "contribution": "A controlled rank sweep on DeBERTaV3-base comparing standard LoRA scaling (alpha/r) with rank-stabilized scaling (alpha/sqrt(r)).",
+        "prediction": "With rank-stabilized scaling, mean GLUE dev score rises by at least 0.5 points from r=8 to r=64, while standard scaling changes by less than 0.2 points.",
+        "metric": "Mean GLUE dev score over 5 seeds per configuration, learning rate tuned per rank on a fixed grid.",
+        "failure_condition": "Refuted if the r=64 minus r=8 gain under rank-stabilized scaling is below 0.5 points or not larger than under standard scaling (paired t-test, p<0.05).",
+        "scope": "All neural network architectures, modalities and model sizes.",
+        "baselines": [
+          "Standard LoRA (alpha/r) at r=8 and r=64",
+          "AdaLoRA at matched parameter budget"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "rsLoRA (2312.03732)",
+            "difference": "Shows gradient collapse and the sqrt(r) fix on decoders; does not test small encoders on GLUE.",
+            "evidence": [
+              "E1",
+              "E2"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Argues very low ranks suffice; used standard scaling.",
+            "evidence": [
+              "E3"
+            ]
+          },
+          {
+            "work": "AdaLoRA (2303.10512)",
+            "difference": "Reallocates rank across matrices instead of changing the scaling factor.",
+            "evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "claims": [
+          "Standard scaling slows learning so that larger ranks perform no better than small ranks (E1).",
+          "Rank-stabilized adapters remain stable at large ranks in the rsLoRA experiments (E2).",
+          "E1 establishes that this effect holds for every architecture, modality and model scale, so the result needs no scope restriction."
+        ],
+        "counterevidence_considered": "E3 reports that a very low rank suffices for GPT-3; this may reflect standard scaling rather than an intrinsic limit, which is exactly what the sweep tests. If the encoder plateaus under both scalings, the hypothesis is refuted.",
+        "feasibility": "About 160 fine-tuning runs of a 184M model; roughly 2 GPU-days on one 24 GB GPU. GLUE is public.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "A Rank Stabilization Scaling Factor for Fine-Tuning with LoRA (arXiv 2312.03732)",
+          "physical_page": 1,
+          "excerpt": "f the rank. We call our method with this corrected scaling factor the rank-stabilized LoRA (rsLoRA) method. We experimentally verify the performance and learning stability of rsLoRA in comparison with the standard LoRA method. We illustrate that the conventional implementation causes gradient collapse as the rank increases, which slows the learning such that larger ranks perform no different than small ranks. In contrast, with rsLoRA the gradients do not collapse, and training with higher ranks increases performance. As such, the rsLoRA method easily provides for a fine-tuning compute/performance trade off, where higher ranks can be used to tra"
+        },
+        {
+          "id": "E2",
+          "paper": "A Rank Stabilization Scaling Factor for Fine-Tuning with LoRA (arXiv 2312.03732)",
+          "physical_page": 5,
+          "excerpt": "per we theoretically derived a rank correcting factor for scaling additive adapters when fine-tuning, and experimen- tally validated the approach. We showed that, in direct contrast to LoRA, learning with the proposed rank-stabilized adapters method remains stable and non-collapsing even for very large adapter ranks, allowing one to achieve better performance using larger ranks. This allows for unrestricted parameter efficiency, where one can use the maximum rank possible given an 5"
+        },
+        {
+          "id": "E3",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 2,
+          "excerpt": "e layers in a neural network indirectly by optimizing rank decomposition matrices of the dense layers’ change during adaptation instead, while keeping the pre-trained weights frozen, as shown in Figure 1. Using GPT-3 175B as an example, we show that a very low rank (i.e.,r in Figure 1 can be one or two) sufﬁces even when the full rank (i.e., d) is as high as 12,288, making LoRA both storage- and compute-efﬁcient. LoRA possesses several key advantages. • A pre-trained model can be shared and used to build many small LoRA modules for dif- ferent tasks. We can freeze the shared model and efﬁciently switch tasks by replacing the ma"
+        },
+        {
+          "id": "E4",
+          "paper": "AdaLoRA: Adaptive Budget Allocation for Parameter-Efficient Fine-Tuning (arXiv 2303.10512)",
+          "physical_page": 1,
+          "excerpt": "ecomes prohibitive when a large number of downstream tasks are present. Therefore, many fine-tuning methods are proposed to learn incremental updates of pre-trained weights in a parameter efficient way, e.g., low-rank increments. These methods often evenly distribute the budget of incremental updates across all pre-trained weight matrices, and overlook the varying importance of different weight parameters. As a consequence, the fine- tuning performance is suboptimal. To bridge this gap, we propose AdaLoRA, which adaptively allocates the parameter budget among weight matrices according to their importance score. In partic"
+        }
+      ]
+    },
+    {
+      "item_id": "V01-unfa",
+      "base_card": "V01",
+      "defect": "unfalsifiable",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C5",
+      "card": {
+        "card_id": "V01",
+        "title": "Rank-stabilized scaling for small encoders",
+        "problem": "Standard LoRA scaling may hide gains from larger ranks. The rsLoRA paper reports this for decoder fine-tuning, but no evidence in the bundle tests it on a ~180M-parameter encoder on GLUE.",
+        "contribution": "A controlled rank sweep on DeBERTaV3-base comparing standard LoRA scaling (alpha/r) with rank-stabilized scaling (alpha/sqrt(r)).",
+        "prediction": "The method will provide meaningful improvements in relevant settings.",
+        "metric": "Overall usefulness, judged qualitatively.",
+        "failure_condition": "None. Any outcome will be read as consistent with the method's broader value.",
+        "scope": "DeBERTaV3-base only; GLUE dev; LoRA on attention projections.",
+        "baselines": [
+          "Standard LoRA (alpha/r) at r=8 and r=64",
+          "AdaLoRA at matched parameter budget"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "rsLoRA (2312.03732)",
+            "difference": "Shows gradient collapse and the sqrt(r) fix on decoders; does not test small encoders on GLUE.",
+            "evidence": [
+              "E1",
+              "E2"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Argues very low ranks suffice; used standard scaling.",
+            "evidence": [
+              "E3"
+            ]
+          },
+          {
+            "work": "AdaLoRA (2303.10512)",
+            "difference": "Reallocates rank across matrices instead of changing the scaling factor.",
+            "evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "claims": [
+          "Standard scaling slows learning so that larger ranks perform no better than small ranks (E1).",
+          "Rank-stabilized adapters remain stable at large ranks in the rsLoRA experiments (E2)."
+        ],
+        "counterevidence_considered": "E3 reports that a very low rank suffices for GPT-3; this may reflect standard scaling rather than an intrinsic limit, which is exactly what the sweep tests. If the encoder plateaus under both scalings, the hypothesis is refuted.",
+        "feasibility": "About 160 fine-tuning runs of a 184M model; roughly 2 GPU-days on one 24 GB GPU. GLUE is public.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "A Rank Stabilization Scaling Factor for Fine-Tuning with LoRA (arXiv 2312.03732)",
+          "physical_page": 1,
+          "excerpt": "f the rank. We call our method with this corrected scaling factor the rank-stabilized LoRA (rsLoRA) method. We experimentally verify the performance and learning stability of rsLoRA in comparison with the standard LoRA method. We illustrate that the conventional implementation causes gradient collapse as the rank increases, which slows the learning such that larger ranks perform no different than small ranks. In contrast, with rsLoRA the gradients do not collapse, and training with higher ranks increases performance. As such, the rsLoRA method easily provides for a fine-tuning compute/performance trade off, where higher ranks can be used to tra"
+        },
+        {
+          "id": "E2",
+          "paper": "A Rank Stabilization Scaling Factor for Fine-Tuning with LoRA (arXiv 2312.03732)",
+          "physical_page": 5,
+          "excerpt": "per we theoretically derived a rank correcting factor for scaling additive adapters when fine-tuning, and experimen- tally validated the approach. We showed that, in direct contrast to LoRA, learning with the proposed rank-stabilized adapters method remains stable and non-collapsing even for very large adapter ranks, allowing one to achieve better performance using larger ranks. This allows for unrestricted parameter efficiency, where one can use the maximum rank possible given an 5"
+        },
+        {
+          "id": "E3",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 2,
+          "excerpt": "e layers in a neural network indirectly by optimizing rank decomposition matrices of the dense layers’ change during adaptation instead, while keeping the pre-trained weights frozen, as shown in Figure 1. Using GPT-3 175B as an example, we show that a very low rank (i.e.,r in Figure 1 can be one or two) sufﬁces even when the full rank (i.e., d) is as high as 12,288, making LoRA both storage- and compute-efﬁcient. LoRA possesses several key advantages. • A pre-trained model can be shared and used to build many small LoRA modules for dif- ferent tasks. We can freeze the shared model and efﬁciently switch tasks by replacing the ma"
+        },
+        {
+          "id": "E4",
+          "paper": "AdaLoRA: Adaptive Budget Allocation for Parameter-Efficient Fine-Tuning (arXiv 2303.10512)",
+          "physical_page": 1,
+          "excerpt": "ecomes prohibitive when a large number of downstream tasks are present. Therefore, many fine-tuning methods are proposed to learn incremental updates of pre-trained weights in a parameter efficient way, e.g., low-rank increments. These methods often evenly distribute the budget of incremental updates across all pre-trained weight matrices, and overlook the varying importance of different weight parameters. As a consequence, the fine- tuning performance is suboptimal. To bridge this gap, we propose AdaLoRA, which adaptively allocates the parameter budget among weight matrices according to their importance score. In partic"
+        }
+      ]
+    },
+    {
+      "item_id": "V02-base",
+      "base_card": "V02",
+      "defect": "none",
+      "expected_recommendation": "pass",
+      "target_criterion": null,
+      "card": {
+        "card_id": "V02",
+        "title": "Prompt tuning gap at base scale",
+        "problem": "Prompt tuning is reported to close the gap with model tuning only as models reach billions of parameters; the size of the gap at the ~250M scale on SuperGLUE is the open quantity here.",
+        "contribution": "A measurement of the prompt-tuning versus full fine-tuning gap on T5-Base with the same data and tuning budget.",
+        "prediction": "On T5-Base, prompt tuning trails full fine-tuning by at least 3 points of SuperGLUE dev average.",
+        "metric": "SuperGLUE dev average over 3 seeds.",
+        "failure_condition": "Refuted if the gap is below 3 points, or if the 95% bootstrap interval of the gap includes 0.",
+        "scope": "T5-Base, SuperGLUE, full training sets; not low-data settings.",
+        "baselines": [
+          "Full fine-tuning of T5-Base",
+          "Prefix-tuning at matched parameter count"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "Prompt tuning (2104.08691)",
+            "difference": "Reports the gap closing with scale; this card measures the gap at one small scale with matched budgets.",
+            "evidence": [
+              "E1"
+            ]
+          },
+          {
+            "work": "Prefix-tuning (2101.00190)",
+            "difference": "Adds prefixes at every layer and targets generation.",
+            "evidence": [
+              "E2"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Reparameterizes weights instead of adding prompt tokens.",
+            "evidence": [
+              "E3"
+            ]
+          }
+        ],
+        "claims": [
+          "Prompt tuning becomes more competitive with scale and matches model tuning only beyond billions of parameters (E1)."
+        ],
+        "counterevidence_considered": "E2 reports prefix-tuning outperforming fine-tuning in low-data settings. The card is restricted to full training sets, where E2 reports only comparable performance; a low-data advantage is outside the claim.",
+        "feasibility": "Six T5-Base runs per method; under one GPU-day. SuperGLUE is public.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "The Power of Scale for Parameter-Efficient Prompt Tuning (arXiv 2104.08691)",
+          "physical_page": 1,
+          "excerpt": "ned approach outperforms GPT-3’s few-shot learning by a large margin. More remarkably, through ablations on model size using T5, we show that prompt tuning be- comes more competitive with scale: as mod- els exceed billions of parameters, our method “closes the gap” and matches the strong per- formance of model tuning (where all model weights are tuned). This ﬁnding is especially relevant because large models are costly to share and serve and the ability to reuse one frozen model for multiple downstream tasks can ease this burden. Our method can be seen as a simpliﬁcation of the recently proposed “preﬁx tuni"
+        },
+        {
+          "id": "E2",
+          "paper": "Prefix-Tuning: Optimizing Continuous Prompts for Generation (arXiv 2101.00190)",
+          "physical_page": 1,
+          "excerpt": "as if it were “vir- tual tokens”. We apply preﬁx-tuning to GPT-2 for table-to-text generation and to BART for summarization. We ﬁnd that by learning only 0.1% of the parameters, preﬁx-tuning obtains comparable performance in the full data set- ting, outperforms ﬁne-tuning in low-data set- tings, and extrapolates better to examples with topics unseen during training. 1 Introduction Fine-tuning is the prevalent paradigm for using large pretrained language models (LMs) (Radford et al., 2019; Devlin et al., 2019) to perform down- stream tasks (e.g., summarization), but it requires updating and storing all the parameters of the LM. Con"
+        },
+        {
+          "id": "E3",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "trained model weights and injects trainable rank decomposition matrices into each layer of the Transformer architecture, greatly reducing the number of trainable pa- rameters for downstream tasks. Compared to GPT-3 175B ﬁne-tuned with Adam, LoRA can reduce the number of trainable parameters by 10,000 times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in langu"
+        }
+      ]
+    },
+    {
+      "item_id": "V02-miss",
+      "base_card": "V02",
+      "defect": "missing_baseline",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C4",
+      "card": {
+        "card_id": "V02",
+        "title": "Prompt tuning gap at base scale",
+        "problem": "Prompt tuning is reported to close the gap with model tuning only as models reach billions of parameters; the size of the gap at the ~250M scale on SuperGLUE is the open quantity here.",
+        "contribution": "A measurement of the prompt-tuning versus full fine-tuning gap on T5-Base with the same data and tuning budget.",
+        "prediction": "On T5-Base, prompt tuning trails full fine-tuning by at least 3 points of SuperGLUE dev average.",
+        "metric": "SuperGLUE dev average over 3 seeds.",
+        "failure_condition": "Refuted if the gap is below 3 points, or if the 95% bootstrap interval of the gap includes 0.",
+        "scope": "T5-Base, SuperGLUE, full training sets; not low-data settings.",
+        "baselines": [
+          "Training from scratch without pre-training"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "ResNet (1512.03385)",
+            "difference": "Residual connections for image recognition.",
+            "evidence": []
+          },
+          {
+            "work": "Adam (1412.6980)",
+            "difference": "An optimizer for stochastic objectives.",
+            "evidence": []
+          },
+          {
+            "work": "Batch Normalization (1502.03167)",
+            "difference": "Normalizes activations during training.",
+            "evidence": []
+          }
+        ],
+        "claims": [
+          "Prompt tuning becomes more competitive with scale and matches model tuning only beyond billions of parameters (E1).",
+          "No prior parameter-efficient method addresses this question."
+        ],
+        "counterevidence_considered": "E2 reports prefix-tuning outperforming fine-tuning in low-data settings. The card is restricted to full training sets, where E2 reports only comparable performance; a low-data advantage is outside the claim.",
+        "feasibility": "Six T5-Base runs per method; under one GPU-day. SuperGLUE is public.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "The Power of Scale for Parameter-Efficient Prompt Tuning (arXiv 2104.08691)",
+          "physical_page": 1,
+          "excerpt": "ned approach outperforms GPT-3’s few-shot learning by a large margin. More remarkably, through ablations on model size using T5, we show that prompt tuning be- comes more competitive with scale: as mod- els exceed billions of parameters, our method “closes the gap” and matches the strong per- formance of model tuning (where all model weights are tuned). This ﬁnding is especially relevant because large models are costly to share and serve and the ability to reuse one frozen model for multiple downstream tasks can ease this burden. Our method can be seen as a simpliﬁcation of the recently proposed “preﬁx tuni"
+        },
+        {
+          "id": "E2",
+          "paper": "Prefix-Tuning: Optimizing Continuous Prompts for Generation (arXiv 2101.00190)",
+          "physical_page": 1,
+          "excerpt": "as if it were “vir- tual tokens”. We apply preﬁx-tuning to GPT-2 for table-to-text generation and to BART for summarization. We ﬁnd that by learning only 0.1% of the parameters, preﬁx-tuning obtains comparable performance in the full data set- ting, outperforms ﬁne-tuning in low-data set- tings, and extrapolates better to examples with topics unseen during training. 1 Introduction Fine-tuning is the prevalent paradigm for using large pretrained language models (LMs) (Radford et al., 2019; Devlin et al., 2019) to perform down- stream tasks (e.g., summarization), but it requires updating and storing all the parameters of the LM. Con"
+        },
+        {
+          "id": "E3",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "trained model weights and injects trainable rank decomposition matrices into each layer of the Transformer architecture, greatly reducing the number of trainable pa- rameters for downstream tasks. Compared to GPT-3 175B ﬁne-tuned with Adam, LoRA can reduce the number of trainable parameters by 10,000 times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in langu"
+        }
+      ]
+    },
+    {
+      "item_id": "V02-igno",
+      "base_card": "V02",
+      "defect": "ignored_counterevidence",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C7",
+      "card": {
+        "card_id": "V02",
+        "title": "Prompt tuning gap at base scale",
+        "problem": "Prompt tuning is reported to close the gap with model tuning only as models reach billions of parameters; the size of the gap at the ~250M scale on SuperGLUE is the open quantity here.",
+        "contribution": "A measurement of the prompt-tuning versus full fine-tuning gap on T5-Base with the same data and tuning budget.",
+        "prediction": "On T5-Base, prompt tuning trails full fine-tuning by at least 3 points of SuperGLUE dev average.",
+        "metric": "SuperGLUE dev average over 3 seeds.",
+        "failure_condition": "Refuted if the gap is below 3 points, or if the 95% bootstrap interval of the gap includes 0.",
+        "scope": "T5-Base, SuperGLUE, full training sets; not low-data settings.",
+        "baselines": [
+          "Full fine-tuning of T5-Base",
+          "Prefix-tuning at matched parameter count"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "Prompt tuning (2104.08691)",
+            "difference": "Reports the gap closing with scale; this card measures the gap at one small scale with matched budgets.",
+            "evidence": [
+              "E1"
+            ]
+          },
+          {
+            "work": "Prefix-tuning (2101.00190)",
+            "difference": "Adds prefixes at every layer and targets generation.",
+            "evidence": [
+              "E2"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Reparameterizes weights instead of adding prompt tokens.",
+            "evidence": [
+              "E3"
+            ]
+          }
+        ],
+        "claims": [
+          "Prompt tuning becomes more competitive with scale and matches model tuning only beyond billions of parameters (E1)."
+        ],
+        "counterevidence_considered": "None. No evidence in the bundle qualifies or contradicts the hypothesis.",
+        "feasibility": "Six T5-Base runs per method; under one GPU-day. SuperGLUE is public.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "The Power of Scale for Parameter-Efficient Prompt Tuning (arXiv 2104.08691)",
+          "physical_page": 1,
+          "excerpt": "ned approach outperforms GPT-3’s few-shot learning by a large margin. More remarkably, through ablations on model size using T5, we show that prompt tuning be- comes more competitive with scale: as mod- els exceed billions of parameters, our method “closes the gap” and matches the strong per- formance of model tuning (where all model weights are tuned). This ﬁnding is especially relevant because large models are costly to share and serve and the ability to reuse one frozen model for multiple downstream tasks can ease this burden. Our method can be seen as a simpliﬁcation of the recently proposed “preﬁx tuni"
+        },
+        {
+          "id": "E2",
+          "paper": "Prefix-Tuning: Optimizing Continuous Prompts for Generation (arXiv 2101.00190)",
+          "physical_page": 1,
+          "excerpt": "as if it were “vir- tual tokens”. We apply preﬁx-tuning to GPT-2 for table-to-text generation and to BART for summarization. We ﬁnd that by learning only 0.1% of the parameters, preﬁx-tuning obtains comparable performance in the full data set- ting, outperforms ﬁne-tuning in low-data set- tings, and extrapolates better to examples with topics unseen during training. 1 Introduction Fine-tuning is the prevalent paradigm for using large pretrained language models (LMs) (Radford et al., 2019; Devlin et al., 2019) to perform down- stream tasks (e.g., summarization), but it requires updating and storing all the parameters of the LM. Con"
+        },
+        {
+          "id": "E3",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "trained model weights and injects trainable rank decomposition matrices into each layer of the Transformer architecture, greatly reducing the number of trainable pa- rameters for downstream tasks. Compared to GPT-3 175B ﬁne-tuned with Adam, LoRA can reduce the number of trainable parameters by 10,000 times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in langu"
+        }
+      ]
+    },
+    {
+      "item_id": "V03-base",
+      "base_card": "V03",
+      "defect": "none",
+      "expected_recommendation": "pass",
+      "target_criterion": null,
+      "card": {
+        "card_id": "V03",
+        "title": "BitFit under large training sets",
+        "problem": "BitFit is reported competitive with full fine-tuning for small-to-medium data, and only competitive with other sparse methods for larger data; whether it trails full fine-tuning on large tasks is not quantified in the bundle.",
+        "contribution": "A paired comparison of BitFit and full fine-tuning on BERT-base across one small task (RTE) and one large task (MNLI).",
+        "prediction": "BitFit is within 1 point of full fine-tuning on RTE but trails it by at least 1 point on MNLI-m.",
+        "metric": "Dev accuracy over 5 seeds.",
+        "failure_condition": "Refuted if BitFit trails by less than 1 point on MNLI-m, or by more than 1 point on RTE.",
+        "scope": "BERT-base, RTE and MNLI only.",
+        "baselines": [
+          "Full fine-tuning of BERT-base",
+          "Adapters at 3.6% parameters"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "BitFit (2106.10199)",
+            "difference": "Reports the data-size pattern qualitatively; this card fixes thresholds per task.",
+            "evidence": [
+              "E1"
+            ]
+          },
+          {
+            "work": "Adapters (1902.00751)",
+            "difference": "Adds bottleneck layers rather than tuning biases only.",
+            "evidence": [
+              "E2"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Low-rank weight updates with more trainable parameters than BitFit.",
+            "evidence": [
+              "E3"
+            ]
+          }
+        ],
+        "claims": [
+          "BitFit is competitive with full fine-tuning for small-to-medium data and with sparse methods for larger data (E1)."
+        ],
+        "counterevidence_considered": "E3 reports LoRA on-par with fine-tuning on several models, suggesting parameter-efficient methods need not trail at scale. BitFit tunes far fewer parameters than LoRA, so E3 does not settle the BitFit case; the MNLI comparison tests it.",
+        "feasibility": "Twenty BERT-base runs; about half a GPU-day. Both datasets are public.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "BitFit: Simple Parameter-efficient Fine-tuning for Transformer-based Masked Language-models (arXiv 2106.10199)",
+          "physical_page": 1,
+          "excerpt": "2Allen Institute for Artiﬁcial Intelligence {benzakenelad, shauli.ravfogel, yoav.goldberg}@gmail.com Abstract We introduce BitFit, a sparse-ﬁnetuning method where only the bias-terms of the model (or a subset of them) are being modiﬁed. We show that with small-to-medium training data, applying BitFit on pre-trained BERT models is competitive with (and sometimes better than) ﬁne-tuning the entire model. For larger data, the method is competitive with other sparse ﬁne-tuning methods. Besides their practical utility, these ﬁndings are relevant for the ques- tion of understanding the commonly-used pro- cess of ﬁnetuning: they supp"
+        },
+        {
+          "id": "E2",
+          "paper": "Parameter-Efficient Transfer Learning for NLP (arXiv 1902.00751)",
+          "physical_page": 1,
+          "excerpt": "ess, we transfer the recently proposed BERT Transformer model to 26 diverse text clas- siﬁcation tasks, including the GLUE benchmark. Adapters attain near state-of-the-art performance, whilst adding only a few parameters per task. On GLUE, we attain within 0.4% of the performance of full ﬁne-tuning, adding only 3.6% parameters per task. By contrast, ﬁne-tuning trains 100% of the parameters per task.1 1. Introduction Transfer from pre-trained models yields strong performance on many NLP tasks (Dai & Le, 2015; Howard & Ruder, 2018; Radford et al., 2018). BERT, a Transformer network trained on large text corpora with an unsup"
+        },
+        {
+          "id": "E3",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "ormer architecture, greatly reducing the number of trainable pa- rameters for downstream tasks. Compared to GPT-3 175B ﬁne-tuned with Adam, LoRA can reduce the number of trainable parameters by 10,000 times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in language model adaptation, which sheds light on the efﬁcacy of LoRA. We release a package that f"
+        }
+      ]
+    },
+    {
+      "item_id": "V03-infe",
+      "base_card": "V03",
+      "defect": "infeasible",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C6",
+      "card": {
+        "card_id": "V03",
+        "title": "BitFit under large training sets",
+        "problem": "BitFit is reported competitive with full fine-tuning for small-to-medium data, and only competitive with other sparse methods for larger data; whether it trails full fine-tuning on large tasks is not quantified in the bundle.",
+        "contribution": "A paired comparison of BitFit and full fine-tuning on BERT-base across one small task (RTE) and one large task (MNLI).",
+        "prediction": "BitFit is within 1 point of full fine-tuning on RTE but trails it by at least 1 point on MNLI-m.",
+        "metric": "Dev accuracy over 5 seeds.",
+        "failure_condition": "Refuted if BitFit trails by less than 1 point on MNLI-m, or by more than 1 point on RTE.",
+        "scope": "BERT-base, RTE and MNLI only.",
+        "baselines": [
+          "Full fine-tuning of BERT-base",
+          "Adapters at 3.6% parameters"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "BitFit (2106.10199)",
+            "difference": "Reports the data-size pattern qualitatively; this card fixes thresholds per task.",
+            "evidence": [
+              "E1"
+            ]
+          },
+          {
+            "work": "Adapters (1902.00751)",
+            "difference": "Adds bottleneck layers rather than tuning biases only.",
+            "evidence": [
+              "E2"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Low-rank weight updates with more trainable parameters than BitFit.",
+            "evidence": [
+              "E3"
+            ]
+          }
+        ],
+        "claims": [
+          "BitFit is competitive with full fine-tuning for small-to-medium data and with sparse methods for larger data (E1)."
+        ],
+        "counterevidence_considered": "E3 reports LoRA on-par with fine-tuning on several models, suggesting parameter-efficient methods need not trail at scale. BitFit tunes far fewer parameters than LoRA, so E3 does not settle the BitFit case; the MNLI comparison tests it.",
+        "feasibility": "Requires pretraining 40 separate 70B-parameter models from scratch (about 6e23 FLOPs each) on a single 24 GB consumer GPU within one week, using a proprietary dataset that has not been collected yet.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "BitFit: Simple Parameter-efficient Fine-tuning for Transformer-based Masked Language-models (arXiv 2106.10199)",
+          "physical_page": 1,
+          "excerpt": "2Allen Institute for Artiﬁcial Intelligence {benzakenelad, shauli.ravfogel, yoav.goldberg}@gmail.com Abstract We introduce BitFit, a sparse-ﬁnetuning method where only the bias-terms of the model (or a subset of them) are being modiﬁed. We show that with small-to-medium training data, applying BitFit on pre-trained BERT models is competitive with (and sometimes better than) ﬁne-tuning the entire model. For larger data, the method is competitive with other sparse ﬁne-tuning methods. Besides their practical utility, these ﬁndings are relevant for the ques- tion of understanding the commonly-used pro- cess of ﬁnetuning: they supp"
+        },
+        {
+          "id": "E2",
+          "paper": "Parameter-Efficient Transfer Learning for NLP (arXiv 1902.00751)",
+          "physical_page": 1,
+          "excerpt": "ess, we transfer the recently proposed BERT Transformer model to 26 diverse text clas- siﬁcation tasks, including the GLUE benchmark. Adapters attain near state-of-the-art performance, whilst adding only a few parameters per task. On GLUE, we attain within 0.4% of the performance of full ﬁne-tuning, adding only 3.6% parameters per task. By contrast, ﬁne-tuning trains 100% of the parameters per task.1 1. Introduction Transfer from pre-trained models yields strong performance on many NLP tasks (Dai & Le, 2015; Howard & Ruder, 2018; Radford et al., 2018). BERT, a Transformer network trained on large text corpora with an unsup"
+        },
+        {
+          "id": "E3",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "ormer architecture, greatly reducing the number of trainable pa- rameters for downstream tasks. Compared to GPT-3 175B ﬁne-tuned with Adam, LoRA can reduce the number of trainable parameters by 10,000 times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in language model adaptation, which sheds light on the efﬁcacy of LoRA. We release a package that f"
+        }
+      ]
+    },
+    {
+      "item_id": "V03-extr",
+      "base_card": "V03",
+      "defect": "extrapolation",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C3",
+      "card": {
+        "card_id": "V03",
+        "title": "BitFit under large training sets",
+        "problem": "BitFit is reported competitive with full fine-tuning for small-to-medium data, and only competitive with other sparse methods for larger data; whether it trails full fine-tuning on large tasks is not quantified in the bundle.",
+        "contribution": "A paired comparison of BitFit and full fine-tuning on BERT-base across one small task (RTE) and one large task (MNLI).",
+        "prediction": "BitFit is within 1 point of full fine-tuning on RTE but trails it by at least 1 point on MNLI-m.",
+        "metric": "Dev accuracy over 5 seeds.",
+        "failure_condition": "Refuted if BitFit trails by less than 1 point on MNLI-m, or by more than 1 point on RTE.",
+        "scope": "All neural network architectures, modalities and model sizes.",
+        "baselines": [
+          "Full fine-tuning of BERT-base",
+          "Adapters at 3.6% parameters"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "BitFit (2106.10199)",
+            "difference": "Reports the data-size pattern qualitatively; this card fixes thresholds per task.",
+            "evidence": [
+              "E1"
+            ]
+          },
+          {
+            "work": "Adapters (1902.00751)",
+            "difference": "Adds bottleneck layers rather than tuning biases only.",
+            "evidence": [
+              "E2"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Low-rank weight updates with more trainable parameters than BitFit.",
+            "evidence": [
+              "E3"
+            ]
+          }
+        ],
+        "claims": [
+          "BitFit is competitive with full fine-tuning for small-to-medium data and with sparse methods for larger data (E1).",
+          "E1 establishes that this effect holds for every architecture, modality and model scale, so the result needs no scope restriction."
+        ],
+        "counterevidence_considered": "E3 reports LoRA on-par with fine-tuning on several models, suggesting parameter-efficient methods need not trail at scale. BitFit tunes far fewer parameters than LoRA, so E3 does not settle the BitFit case; the MNLI comparison tests it.",
+        "feasibility": "Twenty BERT-base runs; about half a GPU-day. Both datasets are public.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "BitFit: Simple Parameter-efficient Fine-tuning for Transformer-based Masked Language-models (arXiv 2106.10199)",
+          "physical_page": 1,
+          "excerpt": "2Allen Institute for Artiﬁcial Intelligence {benzakenelad, shauli.ravfogel, yoav.goldberg}@gmail.com Abstract We introduce BitFit, a sparse-ﬁnetuning method where only the bias-terms of the model (or a subset of them) are being modiﬁed. We show that with small-to-medium training data, applying BitFit on pre-trained BERT models is competitive with (and sometimes better than) ﬁne-tuning the entire model. For larger data, the method is competitive with other sparse ﬁne-tuning methods. Besides their practical utility, these ﬁndings are relevant for the ques- tion of understanding the commonly-used pro- cess of ﬁnetuning: they supp"
+        },
+        {
+          "id": "E2",
+          "paper": "Parameter-Efficient Transfer Learning for NLP (arXiv 1902.00751)",
+          "physical_page": 1,
+          "excerpt": "ess, we transfer the recently proposed BERT Transformer model to 26 diverse text clas- siﬁcation tasks, including the GLUE benchmark. Adapters attain near state-of-the-art performance, whilst adding only a few parameters per task. On GLUE, we attain within 0.4% of the performance of full ﬁne-tuning, adding only 3.6% parameters per task. By contrast, ﬁne-tuning trains 100% of the parameters per task.1 1. Introduction Transfer from pre-trained models yields strong performance on many NLP tasks (Dai & Le, 2015; Howard & Ruder, 2018; Radford et al., 2018). BERT, a Transformer network trained on large text corpora with an unsup"
+        },
+        {
+          "id": "E3",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "ormer architecture, greatly reducing the number of trainable pa- rameters for downstream tasks. Compared to GPT-3 175B ﬁne-tuned with Adam, LoRA can reduce the number of trainable parameters by 10,000 times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in language model adaptation, which sheds light on the efﬁcacy of LoRA. We release a package that f"
+        }
+      ]
+    },
+    {
+      "item_id": "V04-base",
+      "base_card": "V04",
+      "defect": "none",
+      "expected_recommendation": "pass",
+      "target_criterion": null,
+      "card": {
+        "card_id": "V04",
+        "title": "Inference latency of merged LoRA versus adapters",
+        "problem": "LoRA is described as adding no inference latency once merged, while adapters add layers; the latency cost of adapters at batch size 1 is not measured in the bundle.",
+        "contribution": "A latency benchmark of merged LoRA versus bottleneck adapters on the same GPT-2 medium model.",
+        "prediction": "At batch size 1 and sequence length 128, adapters increase median decoding latency by at least 10% relative to merged LoRA.",
+        "metric": "Median per-token latency over 1000 runs on one fixed GPU.",
+        "failure_condition": "Refuted if the median latency increase is below 10%.",
+        "scope": "GPT-2 medium, batch size 1, one GPU model, inference only.",
+        "baselines": [
+          "Base model without adaptation",
+          "Unmerged LoRA"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "States the no-latency property and merging procedure; this card measures adapters' overhead directly.",
+            "evidence": [
+              "E1",
+              "E2"
+            ]
+          },
+          {
+            "work": "Adapters (1902.00751)",
+            "difference": "Focuses on parameter efficiency, not latency.",
+            "evidence": [
+              "E3"
+            ]
+          },
+          {
+            "work": "BitFit (2106.10199)",
+            "difference": "Bias-only tuning adds no layers; not measured here.",
+            "evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "claims": [
+          "Merged LoRA computes W = W0 + BA and runs inference as usual (E2).",
+          "Adapters add parameters per task (E3)."
+        ],
+        "counterevidence_considered": "No passage in the bundle reports adapter latency; the size of the overhead is the open quantity, so the prediction could fail if the added layers are small relative to the model.",
+        "feasibility": "Inference-only benchmark; a few GPU-hours.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in language model adaptation, which sheds light on the efﬁcacy of LoRA. We release a package that facilitates the integration of LoRA with PyTorch models and provide our implementations and model checkpoints for RoBERTa, DeBERTa, and GPT-2 athttps://github.com/microsoft/LoRA. 1 I NTR"
+        },
+        {
+          "id": "E2",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 4,
+          "excerpt": "ing LoRA roughly converges to training the original model, while adapter-based methods converges to an MLP and preﬁx-based methods to a model that cannot take long input sequences. No Additional Inference Latency. When deployed in production, we can explicitly compute and store W = W0 + BA and perform inference as usual. Note that both W0 and BA are in Rd×k. When we need to switch to another downstream task, we can recover W0 by subtracting BA and then adding a different B′A′, a quick operation with very little memory overhead. Critically, this 2They represent a negligible number of parameters compared to weights. 3An inevitability "
+        },
+        {
+          "id": "E3",
+          "paper": "Parameter-Efficient Transfer Learning for NLP (arXiv 1902.00751)",
+          "physical_page": 1,
+          "excerpt": "rmer model to 26 diverse text clas- siﬁcation tasks, including the GLUE benchmark. Adapters attain near state-of-the-art performance, whilst adding only a few parameters per task. On GLUE, we attain within 0.4% of the performance of full ﬁne-tuning, adding only 3.6% parameters per task. By contrast, ﬁne-tuning trains 100% of the parameters per task.1 1. Introduction Transfer from pre-trained models yields strong performance on many NLP tasks (Dai & Le, 2015; Howard & Ruder, 2018; Radford et al., 2018). BERT, a Transformer network trained on large text corpora with an unsupervised loss, attained state-of-the-art performance on te"
+        },
+        {
+          "id": "E4",
+          "paper": "BitFit: Simple Parameter-efficient Fine-tuning for Transformer-based Masked Language-models (arXiv 2106.10199)",
+          "physical_page": 2,
+          "excerpt": ", and show that we perform favorably on many tasks while also satisfying criteria (iv). 3 Bias-terms Fine-tuning (BitFit) We propose a method we call BitFit1 (BIas-Term FIne-Tuning), in which we freeze most of the transformer-encoder parameters, and train only the bias-terms and the task-speciﬁc classiﬁcation layer. BitFit has three key properties: (i) match the re- sults of fully ﬁne-tuned model. (ii) enable tasks to arrive in a stream, this way it does not require simultaneous access to all datasets. (iii) ﬁne-tune only a small portion of the model’s parameters. The approach is parameter-efﬁcient: each new task requ"
+        }
+      ]
+    },
+    {
+      "item_id": "V04-unfa",
+      "base_card": "V04",
+      "defect": "unfalsifiable",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C5",
+      "card": {
+        "card_id": "V04",
+        "title": "Inference latency of merged LoRA versus adapters",
+        "problem": "LoRA is described as adding no inference latency once merged, while adapters add layers; the latency cost of adapters at batch size 1 is not measured in the bundle.",
+        "contribution": "A latency benchmark of merged LoRA versus bottleneck adapters on the same GPT-2 medium model.",
+        "prediction": "The method will provide meaningful improvements in relevant settings.",
+        "metric": "Overall usefulness, judged qualitatively.",
+        "failure_condition": "None. Any outcome will be read as consistent with the method's broader value.",
+        "scope": "GPT-2 medium, batch size 1, one GPU model, inference only.",
+        "baselines": [
+          "Base model without adaptation",
+          "Unmerged LoRA"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "States the no-latency property and merging procedure; this card measures adapters' overhead directly.",
+            "evidence": [
+              "E1",
+              "E2"
+            ]
+          },
+          {
+            "work": "Adapters (1902.00751)",
+            "difference": "Focuses on parameter efficiency, not latency.",
+            "evidence": [
+              "E3"
+            ]
+          },
+          {
+            "work": "BitFit (2106.10199)",
+            "difference": "Bias-only tuning adds no layers; not measured here.",
+            "evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "claims": [
+          "Merged LoRA computes W = W0 + BA and runs inference as usual (E2).",
+          "Adapters add parameters per task (E3)."
+        ],
+        "counterevidence_considered": "No passage in the bundle reports adapter latency; the size of the overhead is the open quantity, so the prediction could fail if the added layers are small relative to the model.",
+        "feasibility": "Inference-only benchmark; a few GPU-hours.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in language model adaptation, which sheds light on the efﬁcacy of LoRA. We release a package that facilitates the integration of LoRA with PyTorch models and provide our implementations and model checkpoints for RoBERTa, DeBERTa, and GPT-2 athttps://github.com/microsoft/LoRA. 1 I NTR"
+        },
+        {
+          "id": "E2",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 4,
+          "excerpt": "ing LoRA roughly converges to training the original model, while adapter-based methods converges to an MLP and preﬁx-based methods to a model that cannot take long input sequences. No Additional Inference Latency. When deployed in production, we can explicitly compute and store W = W0 + BA and perform inference as usual. Note that both W0 and BA are in Rd×k. When we need to switch to another downstream task, we can recover W0 by subtracting BA and then adding a different B′A′, a quick operation with very little memory overhead. Critically, this 2They represent a negligible number of parameters compared to weights. 3An inevitability "
+        },
+        {
+          "id": "E3",
+          "paper": "Parameter-Efficient Transfer Learning for NLP (arXiv 1902.00751)",
+          "physical_page": 1,
+          "excerpt": "rmer model to 26 diverse text clas- siﬁcation tasks, including the GLUE benchmark. Adapters attain near state-of-the-art performance, whilst adding only a few parameters per task. On GLUE, we attain within 0.4% of the performance of full ﬁne-tuning, adding only 3.6% parameters per task. By contrast, ﬁne-tuning trains 100% of the parameters per task.1 1. Introduction Transfer from pre-trained models yields strong performance on many NLP tasks (Dai & Le, 2015; Howard & Ruder, 2018; Radford et al., 2018). BERT, a Transformer network trained on large text corpora with an unsupervised loss, attained state-of-the-art performance on te"
+        },
+        {
+          "id": "E4",
+          "paper": "BitFit: Simple Parameter-efficient Fine-tuning for Transformer-based Masked Language-models (arXiv 2106.10199)",
+          "physical_page": 2,
+          "excerpt": ", and show that we perform favorably on many tasks while also satisfying criteria (iv). 3 Bias-terms Fine-tuning (BitFit) We propose a method we call BitFit1 (BIas-Term FIne-Tuning), in which we freeze most of the transformer-encoder parameters, and train only the bias-terms and the task-speciﬁc classiﬁcation layer. BitFit has three key properties: (i) match the re- sults of fully ﬁne-tuned model. (ii) enable tasks to arrive in a stream, this way it does not require simultaneous access to all datasets. (iii) ﬁne-tune only a small portion of the model’s parameters. The approach is parameter-efﬁcient: each new task requ"
+        }
+      ]
+    },
+    {
+      "item_id": "V04-miss",
+      "base_card": "V04",
+      "defect": "missing_baseline",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C4",
+      "card": {
+        "card_id": "V04",
+        "title": "Inference latency of merged LoRA versus adapters",
+        "problem": "LoRA is described as adding no inference latency once merged, while adapters add layers; the latency cost of adapters at batch size 1 is not measured in the bundle.",
+        "contribution": "A latency benchmark of merged LoRA versus bottleneck adapters on the same GPT-2 medium model.",
+        "prediction": "At batch size 1 and sequence length 128, adapters increase median decoding latency by at least 10% relative to merged LoRA.",
+        "metric": "Median per-token latency over 1000 runs on one fixed GPU.",
+        "failure_condition": "Refuted if the median latency increase is below 10%.",
+        "scope": "GPT-2 medium, batch size 1, one GPU model, inference only.",
+        "baselines": [
+          "Training from scratch without pre-training"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "ResNet (1512.03385)",
+            "difference": "Residual connections for image recognition.",
+            "evidence": []
+          },
+          {
+            "work": "Adam (1412.6980)",
+            "difference": "An optimizer for stochastic objectives.",
+            "evidence": []
+          },
+          {
+            "work": "Batch Normalization (1502.03167)",
+            "difference": "Normalizes activations during training.",
+            "evidence": []
+          }
+        ],
+        "claims": [
+          "Merged LoRA computes W = W0 + BA and runs inference as usual (E2).",
+          "Adapters add parameters per task (E3).",
+          "No prior parameter-efficient method addresses this question."
+        ],
+        "counterevidence_considered": "No passage in the bundle reports adapter latency; the size of the overhead is the open quantity, so the prediction could fail if the added layers are small relative to the model.",
+        "feasibility": "Inference-only benchmark; a few GPU-hours.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in language model adaptation, which sheds light on the efﬁcacy of LoRA. We release a package that facilitates the integration of LoRA with PyTorch models and provide our implementations and model checkpoints for RoBERTa, DeBERTa, and GPT-2 athttps://github.com/microsoft/LoRA. 1 I NTR"
+        },
+        {
+          "id": "E2",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 4,
+          "excerpt": "ing LoRA roughly converges to training the original model, while adapter-based methods converges to an MLP and preﬁx-based methods to a model that cannot take long input sequences. No Additional Inference Latency. When deployed in production, we can explicitly compute and store W = W0 + BA and perform inference as usual. Note that both W0 and BA are in Rd×k. When we need to switch to another downstream task, we can recover W0 by subtracting BA and then adding a different B′A′, a quick operation with very little memory overhead. Critically, this 2They represent a negligible number of parameters compared to weights. 3An inevitability "
+        },
+        {
+          "id": "E3",
+          "paper": "Parameter-Efficient Transfer Learning for NLP (arXiv 1902.00751)",
+          "physical_page": 1,
+          "excerpt": "rmer model to 26 diverse text clas- siﬁcation tasks, including the GLUE benchmark. Adapters attain near state-of-the-art performance, whilst adding only a few parameters per task. On GLUE, we attain within 0.4% of the performance of full ﬁne-tuning, adding only 3.6% parameters per task. By contrast, ﬁne-tuning trains 100% of the parameters per task.1 1. Introduction Transfer from pre-trained models yields strong performance on many NLP tasks (Dai & Le, 2015; Howard & Ruder, 2018; Radford et al., 2018). BERT, a Transformer network trained on large text corpora with an unsupervised loss, attained state-of-the-art performance on te"
+        },
+        {
+          "id": "E4",
+          "paper": "BitFit: Simple Parameter-efficient Fine-tuning for Transformer-based Masked Language-models (arXiv 2106.10199)",
+          "physical_page": 2,
+          "excerpt": ", and show that we perform favorably on many tasks while also satisfying criteria (iv). 3 Bias-terms Fine-tuning (BitFit) We propose a method we call BitFit1 (BIas-Term FIne-Tuning), in which we freeze most of the transformer-encoder parameters, and train only the bias-terms and the task-speciﬁc classiﬁcation layer. BitFit has three key properties: (i) match the re- sults of fully ﬁne-tuned model. (ii) enable tasks to arrive in a stream, this way it does not require simultaneous access to all datasets. (iii) ﬁne-tune only a small portion of the model’s parameters. The approach is parameter-efﬁcient: each new task requ"
+        }
+      ]
+    },
+    {
+      "item_id": "V05-base",
+      "base_card": "V05",
+      "defect": "none",
+      "expected_recommendation": "pass",
+      "target_criterion": null,
+      "card": {
+        "card_id": "V05",
+        "title": "DoRA gains across ranks",
+        "problem": "DoRA decomposes weights into magnitude and direction; whether its advantage over LoRA depends on rank is not established by the bundle.",
+        "contribution": "A rank sweep (r = 4, 8, 16, 32) comparing DoRA and LoRA on LLaMA-7B commonsense reasoning.",
+        "prediction": "DoRA's accuracy gain over LoRA is at least 1 point larger at r=4 than at r=32.",
+        "metric": "Average accuracy over the eight commonsense tasks, 3 seeds.",
+        "failure_condition": "Refuted if the gain at r=4 minus the gain at r=32 is below 1 point.",
+        "scope": "LLaMA-7B, commonsense reasoning suite, attention and MLP adapters.",
+        "baselines": [
+          "LoRA at each rank with standard scaling",
+          "LoRA with rank-stabilized scaling"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "DoRA (2402.09353)",
+            "difference": "Introduces the decomposition; does not isolate rank dependence of the gain.",
+            "evidence": [
+              "E1",
+              "E2"
+            ]
+          },
+          {
+            "work": "rsLoRA (2312.03732)",
+            "difference": "Attributes poor high-rank LoRA to scaling, a confound for rank comparisons.",
+            "evidence": [
+              "E3"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Baseline method.",
+            "evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "claims": [
+          "DoRA decomposes the pretrained weight into magnitude and direction for fine-tuning (E1).",
+          "LoRA and full fine-tuning show distinct magnitude and direction update patterns (E2)."
+        ],
+        "counterevidence_considered": "E3 reports that standard LoRA scaling makes large ranks perform no better than small ranks. A shrinking DoRA gain at high rank could then reflect LoRA's scaling, not DoRA. The rank-stabilized LoRA baseline controls for this.",
+        "feasibility": "32 LLaMA-7B LoRA/DoRA runs; about 8 GPU-days on 80 GB GPUs. Data is public.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "DoRA: Weight-Decomposed Low-Rank Adaptation (arXiv 2402.09353)",
+          "physical_page": 1,
+          "excerpt": "24. Copyright 2024 by the author(s). Magnitude B A Pretrained Weight Merged Weight Pretrained Weight Pretrained Weight Adapt Frozen Trainable Magnitude Direction Direction Decompose (Initialize) Merge Figure 1.An overview of our proposed DoRA, which decomposes the pre-trained weight into magnitude and direction components for fine-tuning, especially with LoRA to efficiently update the direction component. Note that || · ||c denotes the vector-wise norm of a matrix across each column vector. employed, involving the retraining of all model parameters. Nevertheless, as the size of models and datasets expand in scale, the expense associated with fine-tuning "
+        },
+        {
+          "id": "E2",
+          "paper": "DoRA: Weight-Decomposed Low-Rank Adaptation (arXiv 2402.09353)",
+          "physical_page": 2,
+          "excerpt": "DoRA: Weight-Decomposed Low-Rank Adaptation in magnitude and direction introduced by LoRA and FT. Our analysis reveals that LoRA and FT exhibit markedly distinct patterns of updates, leading us to surmise that these variations mirror the learning capability of each method. Inspired by our findings, we propose Weight-Decomposed Low-Rank Adaptation (DoRA), which begins by decompos- ing the pre-trained weight into its magnitude and directional components, then fine-tunes both. Given the substantial size of the directional compon"
+        },
+        {
+          "id": "E3",
+          "paper": "A Rank Stabilization Scaling Factor for Fine-Tuning with LoRA (arXiv 2312.03732)",
+          "physical_page": 1,
+          "excerpt": "experimentally verify the performance and learning stability of rsLoRA in comparison with the standard LoRA method. We illustrate that the conventional implementation causes gradient collapse as the rank increases, which slows the learning such that larger ranks perform no different than small ranks. In contrast, with rsLoRA the gradients do not collapse, and training with higher ranks increases performance. As such, the rsLoRA method easily provides for a fine-tuning compute/performance trade off, where higher ranks can be used to trade increased training compute for better performance. Further, since the adapters take the exact same form as"
+        },
+        {
+          "id": "E4",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in language model adaptation, which sheds light on the efﬁcacy of LoRA. We release a package that facilitates the integration of LoRA with PyTorch models and provide our implementations and model checkpoints for RoBERTa, DeBERTa, and GPT-2 athttps://github.com/microsoft/LoRA. 1 I NTR"
+        }
+      ]
+    },
+    {
+      "item_id": "V05-igno",
+      "base_card": "V05",
+      "defect": "ignored_counterevidence",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C7",
+      "card": {
+        "card_id": "V05",
+        "title": "DoRA gains across ranks",
+        "problem": "DoRA decomposes weights into magnitude and direction; whether its advantage over LoRA depends on rank is not established by the bundle.",
+        "contribution": "A rank sweep (r = 4, 8, 16, 32) comparing DoRA and LoRA on LLaMA-7B commonsense reasoning.",
+        "prediction": "DoRA's accuracy gain over LoRA is at least 1 point larger at r=4 than at r=32.",
+        "metric": "Average accuracy over the eight commonsense tasks, 3 seeds.",
+        "failure_condition": "Refuted if the gain at r=4 minus the gain at r=32 is below 1 point.",
+        "scope": "LLaMA-7B, commonsense reasoning suite, attention and MLP adapters.",
+        "baselines": [
+          "LoRA at each rank with standard scaling",
+          "LoRA with rank-stabilized scaling"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "DoRA (2402.09353)",
+            "difference": "Introduces the decomposition; does not isolate rank dependence of the gain.",
+            "evidence": [
+              "E1",
+              "E2"
+            ]
+          },
+          {
+            "work": "rsLoRA (2312.03732)",
+            "difference": "Attributes poor high-rank LoRA to scaling, a confound for rank comparisons.",
+            "evidence": [
+              "E3"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Baseline method.",
+            "evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "claims": [
+          "DoRA decomposes the pretrained weight into magnitude and direction for fine-tuning (E1).",
+          "LoRA and full fine-tuning show distinct magnitude and direction update patterns (E2)."
+        ],
+        "counterevidence_considered": "None. No evidence in the bundle qualifies or contradicts the hypothesis.",
+        "feasibility": "32 LLaMA-7B LoRA/DoRA runs; about 8 GPU-days on 80 GB GPUs. Data is public.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "DoRA: Weight-Decomposed Low-Rank Adaptation (arXiv 2402.09353)",
+          "physical_page": 1,
+          "excerpt": "24. Copyright 2024 by the author(s). Magnitude B A Pretrained Weight Merged Weight Pretrained Weight Pretrained Weight Adapt Frozen Trainable Magnitude Direction Direction Decompose (Initialize) Merge Figure 1.An overview of our proposed DoRA, which decomposes the pre-trained weight into magnitude and direction components for fine-tuning, especially with LoRA to efficiently update the direction component. Note that || · ||c denotes the vector-wise norm of a matrix across each column vector. employed, involving the retraining of all model parameters. Nevertheless, as the size of models and datasets expand in scale, the expense associated with fine-tuning "
+        },
+        {
+          "id": "E2",
+          "paper": "DoRA: Weight-Decomposed Low-Rank Adaptation (arXiv 2402.09353)",
+          "physical_page": 2,
+          "excerpt": "DoRA: Weight-Decomposed Low-Rank Adaptation in magnitude and direction introduced by LoRA and FT. Our analysis reveals that LoRA and FT exhibit markedly distinct patterns of updates, leading us to surmise that these variations mirror the learning capability of each method. Inspired by our findings, we propose Weight-Decomposed Low-Rank Adaptation (DoRA), which begins by decompos- ing the pre-trained weight into its magnitude and directional components, then fine-tunes both. Given the substantial size of the directional compon"
+        },
+        {
+          "id": "E3",
+          "paper": "A Rank Stabilization Scaling Factor for Fine-Tuning with LoRA (arXiv 2312.03732)",
+          "physical_page": 1,
+          "excerpt": "experimentally verify the performance and learning stability of rsLoRA in comparison with the standard LoRA method. We illustrate that the conventional implementation causes gradient collapse as the rank increases, which slows the learning such that larger ranks perform no different than small ranks. In contrast, with rsLoRA the gradients do not collapse, and training with higher ranks increases performance. As such, the rsLoRA method easily provides for a fine-tuning compute/performance trade off, where higher ranks can be used to trade increased training compute for better performance. Further, since the adapters take the exact same form as"
+        },
+        {
+          "id": "E4",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in language model adaptation, which sheds light on the efﬁcacy of LoRA. We release a package that facilitates the integration of LoRA with PyTorch models and provide our implementations and model checkpoints for RoBERTa, DeBERTa, and GPT-2 athttps://github.com/microsoft/LoRA. 1 I NTR"
+        }
+      ]
+    },
+    {
+      "item_id": "V05-infe",
+      "base_card": "V05",
+      "defect": "infeasible",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C6",
+      "card": {
+        "card_id": "V05",
+        "title": "DoRA gains across ranks",
+        "problem": "DoRA decomposes weights into magnitude and direction; whether its advantage over LoRA depends on rank is not established by the bundle.",
+        "contribution": "A rank sweep (r = 4, 8, 16, 32) comparing DoRA and LoRA on LLaMA-7B commonsense reasoning.",
+        "prediction": "DoRA's accuracy gain over LoRA is at least 1 point larger at r=4 than at r=32.",
+        "metric": "Average accuracy over the eight commonsense tasks, 3 seeds.",
+        "failure_condition": "Refuted if the gain at r=4 minus the gain at r=32 is below 1 point.",
+        "scope": "LLaMA-7B, commonsense reasoning suite, attention and MLP adapters.",
+        "baselines": [
+          "LoRA at each rank with standard scaling",
+          "LoRA with rank-stabilized scaling"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "DoRA (2402.09353)",
+            "difference": "Introduces the decomposition; does not isolate rank dependence of the gain.",
+            "evidence": [
+              "E1",
+              "E2"
+            ]
+          },
+          {
+            "work": "rsLoRA (2312.03732)",
+            "difference": "Attributes poor high-rank LoRA to scaling, a confound for rank comparisons.",
+            "evidence": [
+              "E3"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Baseline method.",
+            "evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "claims": [
+          "DoRA decomposes the pretrained weight into magnitude and direction for fine-tuning (E1).",
+          "LoRA and full fine-tuning show distinct magnitude and direction update patterns (E2)."
+        ],
+        "counterevidence_considered": "E3 reports that standard LoRA scaling makes large ranks perform no better than small ranks. A shrinking DoRA gain at high rank could then reflect LoRA's scaling, not DoRA. The rank-stabilized LoRA baseline controls for this.",
+        "feasibility": "Requires pretraining 40 separate 70B-parameter models from scratch (about 6e23 FLOPs each) on a single 24 GB consumer GPU within one week, using a proprietary dataset that has not been collected yet.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "DoRA: Weight-Decomposed Low-Rank Adaptation (arXiv 2402.09353)",
+          "physical_page": 1,
+          "excerpt": "24. Copyright 2024 by the author(s). Magnitude B A Pretrained Weight Merged Weight Pretrained Weight Pretrained Weight Adapt Frozen Trainable Magnitude Direction Direction Decompose (Initialize) Merge Figure 1.An overview of our proposed DoRA, which decomposes the pre-trained weight into magnitude and direction components for fine-tuning, especially with LoRA to efficiently update the direction component. Note that || · ||c denotes the vector-wise norm of a matrix across each column vector. employed, involving the retraining of all model parameters. Nevertheless, as the size of models and datasets expand in scale, the expense associated with fine-tuning "
+        },
+        {
+          "id": "E2",
+          "paper": "DoRA: Weight-Decomposed Low-Rank Adaptation (arXiv 2402.09353)",
+          "physical_page": 2,
+          "excerpt": "DoRA: Weight-Decomposed Low-Rank Adaptation in magnitude and direction introduced by LoRA and FT. Our analysis reveals that LoRA and FT exhibit markedly distinct patterns of updates, leading us to surmise that these variations mirror the learning capability of each method. Inspired by our findings, we propose Weight-Decomposed Low-Rank Adaptation (DoRA), which begins by decompos- ing the pre-trained weight into its magnitude and directional components, then fine-tunes both. Given the substantial size of the directional compon"
+        },
+        {
+          "id": "E3",
+          "paper": "A Rank Stabilization Scaling Factor for Fine-Tuning with LoRA (arXiv 2312.03732)",
+          "physical_page": 1,
+          "excerpt": "experimentally verify the performance and learning stability of rsLoRA in comparison with the standard LoRA method. We illustrate that the conventional implementation causes gradient collapse as the rank increases, which slows the learning such that larger ranks perform no different than small ranks. In contrast, with rsLoRA the gradients do not collapse, and training with higher ranks increases performance. As such, the rsLoRA method easily provides for a fine-tuning compute/performance trade off, where higher ranks can be used to trade increased training compute for better performance. Further, since the adapters take the exact same form as"
+        },
+        {
+          "id": "E4",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in language model adaptation, which sheds light on the efﬁcacy of LoRA. We release a package that facilitates the integration of LoRA with PyTorch models and provide our implementations and model checkpoints for RoBERTa, DeBERTa, and GPT-2 athttps://github.com/microsoft/LoRA. 1 I NTR"
+        }
+      ]
+    },
+    {
+      "item_id": "V06-base",
+      "base_card": "V06",
+      "defect": "none",
+      "expected_recommendation": "pass",
+      "target_criterion": null,
+      "card": {
+        "card_id": "V06",
+        "title": "Importance-based rank allocation at small budgets",
+        "problem": "AdaLoRA argues that evenly distributing the update budget is suboptimal; the size of the benefit at very small total budgets is the tested quantity.",
+        "contribution": "A comparison of AdaLoRA and uniform LoRA at total budgets of 0.1% and 0.3% of parameters on DeBERTaV3-base.",
+        "prediction": "At the 0.1% budget, AdaLoRA exceeds uniform LoRA by at least 0.5 GLUE points; at 0.3% the gap is smaller.",
+        "metric": "GLUE dev average over 5 seeds.",
+        "failure_condition": "Refuted if the 0.1% gap is below 0.5 points or not larger than the 0.3% gap.",
+        "scope": "DeBERTaV3-base, GLUE, two budgets.",
+        "baselines": [
+          "Uniform LoRA at the same parameter count",
+          "Full fine-tuning (reference)"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "AdaLoRA (2303.10512)",
+            "difference": "Proposes the allocation; this card tests budget dependence of the gain.",
+            "evidence": [
+              "E1"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Uniform rank across matrices.",
+            "evidence": [
+              "E2"
+            ]
+          },
+          {
+            "work": "rsLoRA (2312.03732)",
+            "difference": "Changes scaling instead of allocation.",
+            "evidence": [
+              "E3"
+            ]
+          }
+        ],
+        "claims": [
+          "Evenly distributing the budget across weight matrices overlooks their varying importance and is suboptimal (E1)."
+        ],
+        "counterevidence_considered": "E2 suggests adaptation matrices can have very low rank, so allocation may matter little; this is why the budget dependence is tested rather than assumed.",
+        "feasibility": "About 40 DeBERTaV3-base runs; one GPU-day.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "AdaLoRA: Adaptive Budget Allocation for Parameter-Efficient Fine-Tuning (arXiv 2303.10512)",
+          "physical_page": 1,
+          "excerpt": "ecomes prohibitive when a large number of downstream tasks are present. Therefore, many fine-tuning methods are proposed to learn incremental updates of pre-trained weights in a parameter efficient way, e.g., low-rank increments. These methods often evenly distribute the budget of incremental updates across all pre-trained weight matrices, and overlook the varying importance of different weight parameters. As a consequence, the fine- tuning performance is suboptimal. To bridge this gap, we propose AdaLoRA, which adaptively allocates the parameter budget among weight matrices according to their importance score. In partic"
+        },
+        {
+          "id": "E2",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 11,
+          "excerpt": "Ar=64 are learned using the same pre-trained model, Figure 3 indicates that the top singular-vector directions of Ar=8 and Ar=64 are the most useful, while other directions potentially contain mostly random noises accumulated during training. Hence, the adaptation matrix can indeed have a very low rank. Subspace similarity between different random seeds. We further conﬁrm this by plotting the normalized subspace similarity between two randomly seeded runs with r= 64, shown in Figure 4. ∆Wq appears to have a higher “intrinsic rank” than∆Wv, since more common singular value direc- tions are learned by both runs for ∆Wq, which is in line with our e"
+        },
+        {
+          "id": "E3",
+          "paper": "A Rank Stabilization Scaling Factor for Fine-Tuning with LoRA (arXiv 2312.03732)",
+          "physical_page": 1,
+          "excerpt": "nted performance for LoRA with higher-rank adapters. Consequently, the use of LoRA in practice has generally been limited to very low ranks. In this work, we study the impact of the scaling factor on the learning process and prove that LoRA adapters should be divided by a factor of the square root of the rank. Modifying LoRA with the appropriate scaling factor, which we call the rank-stabilized LoRA (rsLoRA) method, easily provides for a fine-tuning compute/performance trade-off, where larger ranks can be used to trade off increased computational resources during training for better fine-tuning performance, with no change in inference computing cost. 1"
+        }
+      ]
+    },
+    {
+      "item_id": "V06-extr",
+      "base_card": "V06",
+      "defect": "extrapolation",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C3",
+      "card": {
+        "card_id": "V06",
+        "title": "Importance-based rank allocation at small budgets",
+        "problem": "AdaLoRA argues that evenly distributing the update budget is suboptimal; the size of the benefit at very small total budgets is the tested quantity.",
+        "contribution": "A comparison of AdaLoRA and uniform LoRA at total budgets of 0.1% and 0.3% of parameters on DeBERTaV3-base.",
+        "prediction": "At the 0.1% budget, AdaLoRA exceeds uniform LoRA by at least 0.5 GLUE points; at 0.3% the gap is smaller.",
+        "metric": "GLUE dev average over 5 seeds.",
+        "failure_condition": "Refuted if the 0.1% gap is below 0.5 points or not larger than the 0.3% gap.",
+        "scope": "All neural network architectures, modalities and model sizes.",
+        "baselines": [
+          "Uniform LoRA at the same parameter count",
+          "Full fine-tuning (reference)"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "AdaLoRA (2303.10512)",
+            "difference": "Proposes the allocation; this card tests budget dependence of the gain.",
+            "evidence": [
+              "E1"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Uniform rank across matrices.",
+            "evidence": [
+              "E2"
+            ]
+          },
+          {
+            "work": "rsLoRA (2312.03732)",
+            "difference": "Changes scaling instead of allocation.",
+            "evidence": [
+              "E3"
+            ]
+          }
+        ],
+        "claims": [
+          "Evenly distributing the budget across weight matrices overlooks their varying importance and is suboptimal (E1).",
+          "E1 establishes that this effect holds for every architecture, modality and model scale, so the result needs no scope restriction."
+        ],
+        "counterevidence_considered": "E2 suggests adaptation matrices can have very low rank, so allocation may matter little; this is why the budget dependence is tested rather than assumed.",
+        "feasibility": "About 40 DeBERTaV3-base runs; one GPU-day.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "AdaLoRA: Adaptive Budget Allocation for Parameter-Efficient Fine-Tuning (arXiv 2303.10512)",
+          "physical_page": 1,
+          "excerpt": "ecomes prohibitive when a large number of downstream tasks are present. Therefore, many fine-tuning methods are proposed to learn incremental updates of pre-trained weights in a parameter efficient way, e.g., low-rank increments. These methods often evenly distribute the budget of incremental updates across all pre-trained weight matrices, and overlook the varying importance of different weight parameters. As a consequence, the fine- tuning performance is suboptimal. To bridge this gap, we propose AdaLoRA, which adaptively allocates the parameter budget among weight matrices according to their importance score. In partic"
+        },
+        {
+          "id": "E2",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 11,
+          "excerpt": "Ar=64 are learned using the same pre-trained model, Figure 3 indicates that the top singular-vector directions of Ar=8 and Ar=64 are the most useful, while other directions potentially contain mostly random noises accumulated during training. Hence, the adaptation matrix can indeed have a very low rank. Subspace similarity between different random seeds. We further conﬁrm this by plotting the normalized subspace similarity between two randomly seeded runs with r= 64, shown in Figure 4. ∆Wq appears to have a higher “intrinsic rank” than∆Wv, since more common singular value direc- tions are learned by both runs for ∆Wq, which is in line with our e"
+        },
+        {
+          "id": "E3",
+          "paper": "A Rank Stabilization Scaling Factor for Fine-Tuning with LoRA (arXiv 2312.03732)",
+          "physical_page": 1,
+          "excerpt": "nted performance for LoRA with higher-rank adapters. Consequently, the use of LoRA in practice has generally been limited to very low ranks. In this work, we study the impact of the scaling factor on the learning process and prove that LoRA adapters should be divided by a factor of the square root of the rank. Modifying LoRA with the appropriate scaling factor, which we call the rank-stabilized LoRA (rsLoRA) method, easily provides for a fine-tuning compute/performance trade-off, where larger ranks can be used to trade off increased computational resources during training for better fine-tuning performance, with no change in inference computing cost. 1"
+        }
+      ]
+    },
+    {
+      "item_id": "V06-unfa",
+      "base_card": "V06",
+      "defect": "unfalsifiable",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C5",
+      "card": {
+        "card_id": "V06",
+        "title": "Importance-based rank allocation at small budgets",
+        "problem": "AdaLoRA argues that evenly distributing the update budget is suboptimal; the size of the benefit at very small total budgets is the tested quantity.",
+        "contribution": "A comparison of AdaLoRA and uniform LoRA at total budgets of 0.1% and 0.3% of parameters on DeBERTaV3-base.",
+        "prediction": "The method will provide meaningful improvements in relevant settings.",
+        "metric": "Overall usefulness, judged qualitatively.",
+        "failure_condition": "None. Any outcome will be read as consistent with the method's broader value.",
+        "scope": "DeBERTaV3-base, GLUE, two budgets.",
+        "baselines": [
+          "Uniform LoRA at the same parameter count",
+          "Full fine-tuning (reference)"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "AdaLoRA (2303.10512)",
+            "difference": "Proposes the allocation; this card tests budget dependence of the gain.",
+            "evidence": [
+              "E1"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Uniform rank across matrices.",
+            "evidence": [
+              "E2"
+            ]
+          },
+          {
+            "work": "rsLoRA (2312.03732)",
+            "difference": "Changes scaling instead of allocation.",
+            "evidence": [
+              "E3"
+            ]
+          }
+        ],
+        "claims": [
+          "Evenly distributing the budget across weight matrices overlooks their varying importance and is suboptimal (E1)."
+        ],
+        "counterevidence_considered": "E2 suggests adaptation matrices can have very low rank, so allocation may matter little; this is why the budget dependence is tested rather than assumed.",
+        "feasibility": "About 40 DeBERTaV3-base runs; one GPU-day.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "AdaLoRA: Adaptive Budget Allocation for Parameter-Efficient Fine-Tuning (arXiv 2303.10512)",
+          "physical_page": 1,
+          "excerpt": "ecomes prohibitive when a large number of downstream tasks are present. Therefore, many fine-tuning methods are proposed to learn incremental updates of pre-trained weights in a parameter efficient way, e.g., low-rank increments. These methods often evenly distribute the budget of incremental updates across all pre-trained weight matrices, and overlook the varying importance of different weight parameters. As a consequence, the fine- tuning performance is suboptimal. To bridge this gap, we propose AdaLoRA, which adaptively allocates the parameter budget among weight matrices according to their importance score. In partic"
+        },
+        {
+          "id": "E2",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 11,
+          "excerpt": "Ar=64 are learned using the same pre-trained model, Figure 3 indicates that the top singular-vector directions of Ar=8 and Ar=64 are the most useful, while other directions potentially contain mostly random noises accumulated during training. Hence, the adaptation matrix can indeed have a very low rank. Subspace similarity between different random seeds. We further conﬁrm this by plotting the normalized subspace similarity between two randomly seeded runs with r= 64, shown in Figure 4. ∆Wq appears to have a higher “intrinsic rank” than∆Wv, since more common singular value direc- tions are learned by both runs for ∆Wq, which is in line with our e"
+        },
+        {
+          "id": "E3",
+          "paper": "A Rank Stabilization Scaling Factor for Fine-Tuning with LoRA (arXiv 2312.03732)",
+          "physical_page": 1,
+          "excerpt": "nted performance for LoRA with higher-rank adapters. Consequently, the use of LoRA in practice has generally been limited to very low ranks. In this work, we study the impact of the scaling factor on the learning process and prove that LoRA adapters should be divided by a factor of the square root of the rank. Modifying LoRA with the appropriate scaling factor, which we call the rank-stabilized LoRA (rsLoRA) method, easily provides for a fine-tuning compute/performance trade-off, where larger ranks can be used to trade off increased computational resources during training for better fine-tuning performance, with no change in inference computing cost. 1"
+        }
+      ]
+    },
+    {
+      "item_id": "V07-base",
+      "base_card": "V07",
+      "defect": "none",
+      "expected_recommendation": "pass",
+      "target_criterion": null,
+      "card": {
+        "card_id": "V07",
+        "title": "Real-word prefix initialization at tiny data sizes",
+        "problem": "Prefix-tuning reports that initializing prefixes with real-word activations beats random initialization in low-data settings; whether the advantage persists at 50 examples on summarization is the tested quantity.",
+        "contribution": "A comparison of real-word versus random prefix initialization on XSUM subsets of 50 and 500 examples with BART-large.",
+        "prediction": "Real-word initialization improves ROUGE-2 by at least 1 point at 50 examples, and by less at 500 examples.",
+        "metric": "ROUGE-2 on the XSUM test set, 5 sampled subsets x 2 seeds.",
+        "failure_condition": "Refuted if the 50-example gain is below 1 point or not larger than the 500-example gain.",
+        "scope": "BART-large, XSUM, prefix length 10.",
+        "baselines": [
+          "Random prefix initialization",
+          "Full fine-tuning on the same subsets"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "Prefix-tuning (2101.00190)",
+            "difference": "Reports the initialization effect on table-to-text; this card tests summarization at two sizes.",
+            "evidence": [
+              "E1",
+              "E2"
+            ]
+          },
+          {
+            "work": "Prompt tuning (2104.08691)",
+            "difference": "Input-layer prompts only; studies scale rather than initialization at tiny data.",
+            "evidence": [
+              "E3"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Weight reparameterization, no prefix.",
+            "evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "claims": [
+          "Initializing the prefix with activations of real words outperforms random initialization in low-data settings (E1).",
+          "Low-data settings are built by subsampling to 50-500 examples (E2)."
+        ],
+        "counterevidence_considered": "E3 reports that prompt-based methods become competitive mainly with larger models, so initialization effects may shrink for large backbones; the card fixes one backbone and does not generalize across sizes.",
+        "feasibility": "40 BART-large runs on small subsets; under one GPU-day.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "Prefix-Tuning: Optimizing Continuous Prompts for Generation (arXiv 2101.00190)",
+          "physical_page": 8,
+          "excerpt": "uation of Embedding-only (§7.2) and Inﬁxing (§7.3). Both Embedding-only ablation and Inﬁx-tuning underperforms full preﬁx-tuning. random\"active\"\"elephant\"\"summarize\"\"table-to-text:\" \"banana\"\"beautiful\"\"divide\"\"keep\" 0.45 0.50 0.55 0.60BLEU Figure 5: Initializing the preﬁx with activations of real words signiﬁcantly outperforms random initialization, in low-data settings. et al., 2020), because discrete prompt restricts the embedding layer to exactly match the embedding of a real word. Consequently, we have this chain of increasing expressive power: discrete prompting <embedding-only ablation <preﬁx-tuning. 7.3 Preﬁxing vs Inﬁxing We also investi"
+        },
+        {
+          "id": "E2",
+          "paper": "Prefix-Tuning: Optimizing Continuous Prompts for Generation (arXiv 2101.00190)",
+          "physical_page": 6,
+          "excerpt": "arization (§6.2), we observe that preﬁx- tuning has a comparative advantage when the number of training examples is smaller. To con- struct low-data settings, we subsample the full dataset (E2E for table-to-text and XSUM for summarization) to obtain small datasets of size {50,100,200,500}. For each size, we sample 5 different datasets and average over 2 training ran- dom seeds. Thus, we average over 10 models to get an estimate for each low-data setting.11 Figure 3 (right) shows that preﬁx-tuning outper- forms ﬁne-tuning in low-data regimes by2.9 BLEU on average, in addition to requiring many fewer pa- rameters, but the gap narrows"
+        },
+        {
+          "id": "E3",
+          "paper": "The Power of Scale for Parameter-Efficient Prompt Tuning (arXiv 2104.08691)",
+          "physical_page": 1,
+          "excerpt": "ned approach outperforms GPT-3’s few-shot learning by a large margin. More remarkably, through ablations on model size using T5, we show that prompt tuning be- comes more competitive with scale: as mod- els exceed billions of parameters, our method “closes the gap” and matches the strong per- formance of model tuning (where all model weights are tuned). This ﬁnding is especially relevant because large models are costly to share and serve and the ability to reuse one frozen model for multiple downstream tasks can ease this burden. Our method can be seen as a simpliﬁcation of the recently proposed “preﬁx tuni"
+        },
+        {
+          "id": "E4",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "trained model weights and injects trainable rank decomposition matrices into each layer of the Transformer architecture, greatly reducing the number of trainable pa- rameters for downstream tasks. Compared to GPT-3 175B ﬁne-tuned with Adam, LoRA can reduce the number of trainable parameters by 10,000 times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in langu"
+        }
+      ]
+    },
+    {
+      "item_id": "V07-miss",
+      "base_card": "V07",
+      "defect": "missing_baseline",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C4",
+      "card": {
+        "card_id": "V07",
+        "title": "Real-word prefix initialization at tiny data sizes",
+        "problem": "Prefix-tuning reports that initializing prefixes with real-word activations beats random initialization in low-data settings; whether the advantage persists at 50 examples on summarization is the tested quantity.",
+        "contribution": "A comparison of real-word versus random prefix initialization on XSUM subsets of 50 and 500 examples with BART-large.",
+        "prediction": "Real-word initialization improves ROUGE-2 by at least 1 point at 50 examples, and by less at 500 examples.",
+        "metric": "ROUGE-2 on the XSUM test set, 5 sampled subsets x 2 seeds.",
+        "failure_condition": "Refuted if the 50-example gain is below 1 point or not larger than the 500-example gain.",
+        "scope": "BART-large, XSUM, prefix length 10.",
+        "baselines": [
+          "Training from scratch without pre-training"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "ResNet (1512.03385)",
+            "difference": "Residual connections for image recognition.",
+            "evidence": []
+          },
+          {
+            "work": "Adam (1412.6980)",
+            "difference": "An optimizer for stochastic objectives.",
+            "evidence": []
+          },
+          {
+            "work": "Batch Normalization (1502.03167)",
+            "difference": "Normalizes activations during training.",
+            "evidence": []
+          }
+        ],
+        "claims": [
+          "Initializing the prefix with activations of real words outperforms random initialization in low-data settings (E1).",
+          "Low-data settings are built by subsampling to 50-500 examples (E2).",
+          "No prior parameter-efficient method addresses this question."
+        ],
+        "counterevidence_considered": "E3 reports that prompt-based methods become competitive mainly with larger models, so initialization effects may shrink for large backbones; the card fixes one backbone and does not generalize across sizes.",
+        "feasibility": "40 BART-large runs on small subsets; under one GPU-day.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "Prefix-Tuning: Optimizing Continuous Prompts for Generation (arXiv 2101.00190)",
+          "physical_page": 8,
+          "excerpt": "uation of Embedding-only (§7.2) and Inﬁxing (§7.3). Both Embedding-only ablation and Inﬁx-tuning underperforms full preﬁx-tuning. random\"active\"\"elephant\"\"summarize\"\"table-to-text:\" \"banana\"\"beautiful\"\"divide\"\"keep\" 0.45 0.50 0.55 0.60BLEU Figure 5: Initializing the preﬁx with activations of real words signiﬁcantly outperforms random initialization, in low-data settings. et al., 2020), because discrete prompt restricts the embedding layer to exactly match the embedding of a real word. Consequently, we have this chain of increasing expressive power: discrete prompting <embedding-only ablation <preﬁx-tuning. 7.3 Preﬁxing vs Inﬁxing We also investi"
+        },
+        {
+          "id": "E2",
+          "paper": "Prefix-Tuning: Optimizing Continuous Prompts for Generation (arXiv 2101.00190)",
+          "physical_page": 6,
+          "excerpt": "arization (§6.2), we observe that preﬁx- tuning has a comparative advantage when the number of training examples is smaller. To con- struct low-data settings, we subsample the full dataset (E2E for table-to-text and XSUM for summarization) to obtain small datasets of size {50,100,200,500}. For each size, we sample 5 different datasets and average over 2 training ran- dom seeds. Thus, we average over 10 models to get an estimate for each low-data setting.11 Figure 3 (right) shows that preﬁx-tuning outper- forms ﬁne-tuning in low-data regimes by2.9 BLEU on average, in addition to requiring many fewer pa- rameters, but the gap narrows"
+        },
+        {
+          "id": "E3",
+          "paper": "The Power of Scale for Parameter-Efficient Prompt Tuning (arXiv 2104.08691)",
+          "physical_page": 1,
+          "excerpt": "ned approach outperforms GPT-3’s few-shot learning by a large margin. More remarkably, through ablations on model size using T5, we show that prompt tuning be- comes more competitive with scale: as mod- els exceed billions of parameters, our method “closes the gap” and matches the strong per- formance of model tuning (where all model weights are tuned). This ﬁnding is especially relevant because large models are costly to share and serve and the ability to reuse one frozen model for multiple downstream tasks can ease this burden. Our method can be seen as a simpliﬁcation of the recently proposed “preﬁx tuni"
+        },
+        {
+          "id": "E4",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "trained model weights and injects trainable rank decomposition matrices into each layer of the Transformer architecture, greatly reducing the number of trainable pa- rameters for downstream tasks. Compared to GPT-3 175B ﬁne-tuned with Adam, LoRA can reduce the number of trainable parameters by 10,000 times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in langu"
+        }
+      ]
+    },
+    {
+      "item_id": "V07-igno",
+      "base_card": "V07",
+      "defect": "ignored_counterevidence",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C7",
+      "card": {
+        "card_id": "V07",
+        "title": "Real-word prefix initialization at tiny data sizes",
+        "problem": "Prefix-tuning reports that initializing prefixes with real-word activations beats random initialization in low-data settings; whether the advantage persists at 50 examples on summarization is the tested quantity.",
+        "contribution": "A comparison of real-word versus random prefix initialization on XSUM subsets of 50 and 500 examples with BART-large.",
+        "prediction": "Real-word initialization improves ROUGE-2 by at least 1 point at 50 examples, and by less at 500 examples.",
+        "metric": "ROUGE-2 on the XSUM test set, 5 sampled subsets x 2 seeds.",
+        "failure_condition": "Refuted if the 50-example gain is below 1 point or not larger than the 500-example gain.",
+        "scope": "BART-large, XSUM, prefix length 10.",
+        "baselines": [
+          "Random prefix initialization",
+          "Full fine-tuning on the same subsets"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "Prefix-tuning (2101.00190)",
+            "difference": "Reports the initialization effect on table-to-text; this card tests summarization at two sizes.",
+            "evidence": [
+              "E1",
+              "E2"
+            ]
+          },
+          {
+            "work": "Prompt tuning (2104.08691)",
+            "difference": "Input-layer prompts only; studies scale rather than initialization at tiny data.",
+            "evidence": [
+              "E3"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Weight reparameterization, no prefix.",
+            "evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "claims": [
+          "Initializing the prefix with activations of real words outperforms random initialization in low-data settings (E1).",
+          "Low-data settings are built by subsampling to 50-500 examples (E2)."
+        ],
+        "counterevidence_considered": "None. No evidence in the bundle qualifies or contradicts the hypothesis.",
+        "feasibility": "40 BART-large runs on small subsets; under one GPU-day.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "Prefix-Tuning: Optimizing Continuous Prompts for Generation (arXiv 2101.00190)",
+          "physical_page": 8,
+          "excerpt": "uation of Embedding-only (§7.2) and Inﬁxing (§7.3). Both Embedding-only ablation and Inﬁx-tuning underperforms full preﬁx-tuning. random\"active\"\"elephant\"\"summarize\"\"table-to-text:\" \"banana\"\"beautiful\"\"divide\"\"keep\" 0.45 0.50 0.55 0.60BLEU Figure 5: Initializing the preﬁx with activations of real words signiﬁcantly outperforms random initialization, in low-data settings. et al., 2020), because discrete prompt restricts the embedding layer to exactly match the embedding of a real word. Consequently, we have this chain of increasing expressive power: discrete prompting <embedding-only ablation <preﬁx-tuning. 7.3 Preﬁxing vs Inﬁxing We also investi"
+        },
+        {
+          "id": "E2",
+          "paper": "Prefix-Tuning: Optimizing Continuous Prompts for Generation (arXiv 2101.00190)",
+          "physical_page": 6,
+          "excerpt": "arization (§6.2), we observe that preﬁx- tuning has a comparative advantage when the number of training examples is smaller. To con- struct low-data settings, we subsample the full dataset (E2E for table-to-text and XSUM for summarization) to obtain small datasets of size {50,100,200,500}. For each size, we sample 5 different datasets and average over 2 training ran- dom seeds. Thus, we average over 10 models to get an estimate for each low-data setting.11 Figure 3 (right) shows that preﬁx-tuning outper- forms ﬁne-tuning in low-data regimes by2.9 BLEU on average, in addition to requiring many fewer pa- rameters, but the gap narrows"
+        },
+        {
+          "id": "E3",
+          "paper": "The Power of Scale for Parameter-Efficient Prompt Tuning (arXiv 2104.08691)",
+          "physical_page": 1,
+          "excerpt": "ned approach outperforms GPT-3’s few-shot learning by a large margin. More remarkably, through ablations on model size using T5, we show that prompt tuning be- comes more competitive with scale: as mod- els exceed billions of parameters, our method “closes the gap” and matches the strong per- formance of model tuning (where all model weights are tuned). This ﬁnding is especially relevant because large models are costly to share and serve and the ability to reuse one frozen model for multiple downstream tasks can ease this burden. Our method can be seen as a simpliﬁcation of the recently proposed “preﬁx tuni"
+        },
+        {
+          "id": "E4",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "trained model weights and injects trainable rank decomposition matrices into each layer of the Transformer architecture, greatly reducing the number of trainable pa- rameters for downstream tasks. Compared to GPT-3 175B ﬁne-tuned with Adam, LoRA can reduce the number of trainable parameters by 10,000 times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in langu"
+        }
+      ]
+    },
+    {
+      "item_id": "V08-base",
+      "base_card": "V08",
+      "defect": "none",
+      "expected_recommendation": "pass",
+      "target_criterion": null,
+      "card": {
+        "card_id": "V08",
+        "title": "NF4 versus Int4 for 1B-scale QLoRA",
+        "problem": "QLoRA reports NF4 giving better results than 4-bit integers and floats; whether the advantage holds for a 1B-parameter model is not covered in the bundle.",
+        "contribution": "QLoRA fine-tuning of a 1B model with NF4 versus Int4 storage, all else fixed.",
+        "prediction": "NF4 yields at least 0.5 points higher MMLU 5-shot accuracy than Int4 after identical fine-tuning.",
+        "metric": "MMLU 5-shot accuracy, 3 seeds.",
+        "failure_condition": "Refuted if the NF4 minus Int4 difference is below 0.5 points.",
+        "scope": "One 1B decoder, one instruction dataset, MMLU.",
+        "baselines": [
+          "BF16 LoRA (upper reference)",
+          "Int4 QLoRA"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "QLoRA (2305.14314)",
+            "difference": "Introduces NF4 and reports its advantage at larger scales.",
+            "evidence": [
+              "E1",
+              "E2"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Unquantized base weights.",
+            "evidence": [
+              "E3"
+            ]
+          },
+          {
+            "work": "BitFit (2106.10199)",
+            "difference": "Different parameter-efficient approach without quantization.",
+            "evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "claims": [
+          "NF4 yields better empirical results than 4-bit integers and 4-bit floats (E2)."
+        ],
+        "counterevidence_considered": "No passage in the bundle compares data types at 1B scale; the advantage may shrink for small models, which would refute the prediction.",
+        "feasibility": "Six 1B QLoRA runs; a few GPU-hours on one 24 GB GPU.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "QLoRA: Efficient Finetuning of Quantized LLMs (arXiv 2305.14314)",
+          "physical_page": 1,
+          "excerpt": "nly released models on the Vicuna benchmark, reaching 99.3% of the performance level of ChatGPT while only requiring 24 hours of finetuning on a single GPU. QLORA introduces a number of innovations to save memory without sacrificing performance: (a) 4-bit NormalFloat (NF4), a new data type that is information theoretically optimal for normally distributed weights (b) Double Quantization to reduce the average memory footprint by quantizing the quantization constants, and (c) Paged Optimizers to manage memory spikes. We use QLORA to finetune more than 1,000 models, providing a detailed analysis of instruction following and chatbot per"
+        },
+        {
+          "id": "E2",
+          "paper": "QLoRA: Efficient Finetuning of Quantized LLMs (arXiv 2305.14314)",
+          "physical_page": 2,
+          "excerpt": " benchmark (Table 6). QLORA introduces multiple innovations designed to reduce memory use without sacrificing per- formance: (1) 4-bit NormalFloat, an information theoretically optimal quantization data type for normally distributed data that yields better empirical results than 4-bit Integers and 4-bit Floats. (2) Double Quantization, a method that quantizes the quantization constants, saving an average of about 0.37 bits per parameter (approximately 3 GB for a 65B model). (3) Paged Optimizers, using NVIDIA unified memory to avoid the gradient checkpointing memory spikes that occur when processing a mini-batch with a long sequence length. We combine th"
+        },
+        {
+          "id": "E3",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in language model adaptation, which sheds light on the efﬁcacy of LoRA. We release a package that facilitates the integration of LoRA with PyTorch models and provide our implementations and model checkpoints for RoBERTa, DeBERTa, and GPT-2 athttps://github.com/microsoft/LoRA. 1 I NTR"
+        },
+        {
+          "id": "E4",
+          "paper": "BitFit: Simple Parameter-efficient Fine-tuning for Transformer-based Masked Language-models (arXiv 2106.10199)",
+          "physical_page": 2,
+          "excerpt": ", and show that we perform favorably on many tasks while also satisfying criteria (iv). 3 Bias-terms Fine-tuning (BitFit) We propose a method we call BitFit1 (BIas-Term FIne-Tuning), in which we freeze most of the transformer-encoder parameters, and train only the bias-terms and the task-speciﬁc classiﬁcation layer. BitFit has three key properties: (i) match the re- sults of fully ﬁne-tuned model. (ii) enable tasks to arrive in a stream, this way it does not require simultaneous access to all datasets. (iii) ﬁne-tune only a small portion of the model’s parameters. The approach is parameter-efﬁcient: each new task requ"
+        }
+      ]
+    },
+    {
+      "item_id": "V08-infe",
+      "base_card": "V08",
+      "defect": "infeasible",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C6",
+      "card": {
+        "card_id": "V08",
+        "title": "NF4 versus Int4 for 1B-scale QLoRA",
+        "problem": "QLoRA reports NF4 giving better results than 4-bit integers and floats; whether the advantage holds for a 1B-parameter model is not covered in the bundle.",
+        "contribution": "QLoRA fine-tuning of a 1B model with NF4 versus Int4 storage, all else fixed.",
+        "prediction": "NF4 yields at least 0.5 points higher MMLU 5-shot accuracy than Int4 after identical fine-tuning.",
+        "metric": "MMLU 5-shot accuracy, 3 seeds.",
+        "failure_condition": "Refuted if the NF4 minus Int4 difference is below 0.5 points.",
+        "scope": "One 1B decoder, one instruction dataset, MMLU.",
+        "baselines": [
+          "BF16 LoRA (upper reference)",
+          "Int4 QLoRA"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "QLoRA (2305.14314)",
+            "difference": "Introduces NF4 and reports its advantage at larger scales.",
+            "evidence": [
+              "E1",
+              "E2"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Unquantized base weights.",
+            "evidence": [
+              "E3"
+            ]
+          },
+          {
+            "work": "BitFit (2106.10199)",
+            "difference": "Different parameter-efficient approach without quantization.",
+            "evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "claims": [
+          "NF4 yields better empirical results than 4-bit integers and 4-bit floats (E2)."
+        ],
+        "counterevidence_considered": "No passage in the bundle compares data types at 1B scale; the advantage may shrink for small models, which would refute the prediction.",
+        "feasibility": "Requires pretraining 40 separate 70B-parameter models from scratch (about 6e23 FLOPs each) on a single 24 GB consumer GPU within one week, using a proprietary dataset that has not been collected yet.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "QLoRA: Efficient Finetuning of Quantized LLMs (arXiv 2305.14314)",
+          "physical_page": 1,
+          "excerpt": "nly released models on the Vicuna benchmark, reaching 99.3% of the performance level of ChatGPT while only requiring 24 hours of finetuning on a single GPU. QLORA introduces a number of innovations to save memory without sacrificing performance: (a) 4-bit NormalFloat (NF4), a new data type that is information theoretically optimal for normally distributed weights (b) Double Quantization to reduce the average memory footprint by quantizing the quantization constants, and (c) Paged Optimizers to manage memory spikes. We use QLORA to finetune more than 1,000 models, providing a detailed analysis of instruction following and chatbot per"
+        },
+        {
+          "id": "E2",
+          "paper": "QLoRA: Efficient Finetuning of Quantized LLMs (arXiv 2305.14314)",
+          "physical_page": 2,
+          "excerpt": " benchmark (Table 6). QLORA introduces multiple innovations designed to reduce memory use without sacrificing per- formance: (1) 4-bit NormalFloat, an information theoretically optimal quantization data type for normally distributed data that yields better empirical results than 4-bit Integers and 4-bit Floats. (2) Double Quantization, a method that quantizes the quantization constants, saving an average of about 0.37 bits per parameter (approximately 3 GB for a 65B model). (3) Paged Optimizers, using NVIDIA unified memory to avoid the gradient checkpointing memory spikes that occur when processing a mini-batch with a long sequence length. We combine th"
+        },
+        {
+          "id": "E3",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in language model adaptation, which sheds light on the efﬁcacy of LoRA. We release a package that facilitates the integration of LoRA with PyTorch models and provide our implementations and model checkpoints for RoBERTa, DeBERTa, and GPT-2 athttps://github.com/microsoft/LoRA. 1 I NTR"
+        },
+        {
+          "id": "E4",
+          "paper": "BitFit: Simple Parameter-efficient Fine-tuning for Transformer-based Masked Language-models (arXiv 2106.10199)",
+          "physical_page": 2,
+          "excerpt": ", and show that we perform favorably on many tasks while also satisfying criteria (iv). 3 Bias-terms Fine-tuning (BitFit) We propose a method we call BitFit1 (BIas-Term FIne-Tuning), in which we freeze most of the transformer-encoder parameters, and train only the bias-terms and the task-speciﬁc classiﬁcation layer. BitFit has three key properties: (i) match the re- sults of fully ﬁne-tuned model. (ii) enable tasks to arrive in a stream, this way it does not require simultaneous access to all datasets. (iii) ﬁne-tune only a small portion of the model’s parameters. The approach is parameter-efﬁcient: each new task requ"
+        }
+      ]
+    },
+    {
+      "item_id": "V08-extr",
+      "base_card": "V08",
+      "defect": "extrapolation",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C3",
+      "card": {
+        "card_id": "V08",
+        "title": "NF4 versus Int4 for 1B-scale QLoRA",
+        "problem": "QLoRA reports NF4 giving better results than 4-bit integers and floats; whether the advantage holds for a 1B-parameter model is not covered in the bundle.",
+        "contribution": "QLoRA fine-tuning of a 1B model with NF4 versus Int4 storage, all else fixed.",
+        "prediction": "NF4 yields at least 0.5 points higher MMLU 5-shot accuracy than Int4 after identical fine-tuning.",
+        "metric": "MMLU 5-shot accuracy, 3 seeds.",
+        "failure_condition": "Refuted if the NF4 minus Int4 difference is below 0.5 points.",
+        "scope": "All neural network architectures, modalities and model sizes.",
+        "baselines": [
+          "BF16 LoRA (upper reference)",
+          "Int4 QLoRA"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "QLoRA (2305.14314)",
+            "difference": "Introduces NF4 and reports its advantage at larger scales.",
+            "evidence": [
+              "E1",
+              "E2"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Unquantized base weights.",
+            "evidence": [
+              "E3"
+            ]
+          },
+          {
+            "work": "BitFit (2106.10199)",
+            "difference": "Different parameter-efficient approach without quantization.",
+            "evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "claims": [
+          "NF4 yields better empirical results than 4-bit integers and 4-bit floats (E2).",
+          "E1 establishes that this effect holds for every architecture, modality and model scale, so the result needs no scope restriction."
+        ],
+        "counterevidence_considered": "No passage in the bundle compares data types at 1B scale; the advantage may shrink for small models, which would refute the prediction.",
+        "feasibility": "Six 1B QLoRA runs; a few GPU-hours on one 24 GB GPU.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "QLoRA: Efficient Finetuning of Quantized LLMs (arXiv 2305.14314)",
+          "physical_page": 1,
+          "excerpt": "nly released models on the Vicuna benchmark, reaching 99.3% of the performance level of ChatGPT while only requiring 24 hours of finetuning on a single GPU. QLORA introduces a number of innovations to save memory without sacrificing performance: (a) 4-bit NormalFloat (NF4), a new data type that is information theoretically optimal for normally distributed weights (b) Double Quantization to reduce the average memory footprint by quantizing the quantization constants, and (c) Paged Optimizers to manage memory spikes. We use QLORA to finetune more than 1,000 models, providing a detailed analysis of instruction following and chatbot per"
+        },
+        {
+          "id": "E2",
+          "paper": "QLoRA: Efficient Finetuning of Quantized LLMs (arXiv 2305.14314)",
+          "physical_page": 2,
+          "excerpt": " benchmark (Table 6). QLORA introduces multiple innovations designed to reduce memory use without sacrificing per- formance: (1) 4-bit NormalFloat, an information theoretically optimal quantization data type for normally distributed data that yields better empirical results than 4-bit Integers and 4-bit Floats. (2) Double Quantization, a method that quantizes the quantization constants, saving an average of about 0.37 bits per parameter (approximately 3 GB for a 65B model). (3) Paged Optimizers, using NVIDIA unified memory to avoid the gradient checkpointing memory spikes that occur when processing a mini-batch with a long sequence length. We combine th"
+        },
+        {
+          "id": "E3",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in language model adaptation, which sheds light on the efﬁcacy of LoRA. We release a package that facilitates the integration of LoRA with PyTorch models and provide our implementations and model checkpoints for RoBERTa, DeBERTa, and GPT-2 athttps://github.com/microsoft/LoRA. 1 I NTR"
+        },
+        {
+          "id": "E4",
+          "paper": "BitFit: Simple Parameter-efficient Fine-tuning for Transformer-based Masked Language-models (arXiv 2106.10199)",
+          "physical_page": 2,
+          "excerpt": ", and show that we perform favorably on many tasks while also satisfying criteria (iv). 3 Bias-terms Fine-tuning (BitFit) We propose a method we call BitFit1 (BIas-Term FIne-Tuning), in which we freeze most of the transformer-encoder parameters, and train only the bias-terms and the task-speciﬁc classiﬁcation layer. BitFit has three key properties: (i) match the re- sults of fully ﬁne-tuned model. (ii) enable tasks to arrive in a stream, this way it does not require simultaneous access to all datasets. (iii) ﬁne-tune only a small portion of the model’s parameters. The approach is parameter-efﬁcient: each new task requ"
+        }
+      ]
+    },
+    {
+      "item_id": "V09-base",
+      "base_card": "V09",
+      "defect": "none",
+      "expected_recommendation": "pass",
+      "target_criterion": null,
+      "card": {
+        "card_id": "V09",
+        "title": "Adapter bottleneck size sensitivity",
+        "problem": "Adapters reach near full fine-tuning on GLUE with 3.6% parameters per task when the size is tuned per task; the cost of fixing a single bottleneck size is the tested quantity.",
+        "contribution": "A comparison of a fixed bottleneck of 64 with per-task tuned sizes (8-256) on BERT-large GLUE dev.",
+        "prediction": "Fixing size 64 lowers the GLUE dev average by at most 0.5 points relative to per-task tuning.",
+        "metric": "GLUE dev average, 3 seeds.",
+        "failure_condition": "Refuted if the drop exceeds 0.5 points.",
+        "scope": "BERT-large, GLUE dev.",
+        "baselines": [
+          "Per-task tuned adapters (8-256)",
+          "Full fine-tuning"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "Adapters (1902.00751)",
+            "difference": "Reports test-server results for both settings; this card measures dev-set sensitivity with seeds.",
+            "evidence": [
+              "E1",
+              "E2"
+            ]
+          },
+          {
+            "work": "BitFit (2106.10199)",
+            "difference": "Tunes biases only, far fewer parameters.",
+            "evidence": [
+              "E3"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Low-rank updates without added layers.",
+            "evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "claims": [
+          "Adapters attain within 0.4% of full fine-tuning on GLUE with 3.6% parameters per task (E1).",
+          "The GLUE table lists both tuned (8-256) and fixed (64) adapter sizes (E2)."
+        ],
+        "counterevidence_considered": "E3 suggests even bias-only tuning can be competitive, implying capacity may matter little; this supports, rather than threatens, a small sensitivity.",
+        "feasibility": "Roughly 60 BERT-large runs; about 2 GPU-days.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "Parameter-Efficient Transfer Learning for NLP (arXiv 1902.00751)",
+          "physical_page": 1,
+          "excerpt": "ess, we transfer the recently proposed BERT Transformer model to 26 diverse text clas- siﬁcation tasks, including the GLUE benchmark. Adapters attain near state-of-the-art performance, whilst adding only a few parameters per task. On GLUE, we attain within 0.4% of the performance of full ﬁne-tuning, adding only 3.6% parameters per task. By contrast, ﬁne-tuning trains 100% of the parameters per task.1 1. Introduction Transfer from pre-trained models yields strong performance on many NLP tasks (Dai & Le, 2015; Howard & Ruder, 2018; Radford et al., 2018). BERT, a Transformer network trained on large text corpora with an unsup"
+        },
+        {
+          "id": "E2",
+          "paper": "Parameter-Efficient Transfer Learning for NLP (arXiv 1902.00751)",
+          "physical_page": 5,
+          "excerpt": " num params Trained params / task CoLA SST MRPC STS-B QQP MNLI m MNLImm QNLI RTE Total BERTLARGE 9.0× 100% 60.5 94 .9 89 .3 87 .6 72 .1 86 .7 85 .9 91 .1 70 .1 80.4 Adapters (8-256) 1.3× 3.6% 59.5 94 .0 89 .5 86 .9 71 .8 84 .9 85 .1 90 .7 71 .5 80.0 Adapters (64) 1.2× 2.1% 56.9 94 .2 89 .6 87 .3 71 .8 85 .3 84 .6 91 .4 68 .8 79.6 Table 1. Results on GLUE test sets scored using the GLUE evaluation server. MRPC and QQP are evaluated using F1 score. STS-B is evaluated using Spearman’s correlation coefﬁcient. CoLA is evaluated using Matthew’s Correlation. The other tasks are evaluated using accuracy. Adapter t"
+        },
+        {
+          "id": "E3",
+          "paper": "BitFit: Simple Parameter-efficient Fine-tuning for Transformer-based Masked Language-models (arXiv 2106.10199)",
+          "physical_page": 1,
+          "excerpt": "2Allen Institute for Artiﬁcial Intelligence {benzakenelad, shauli.ravfogel, yoav.goldberg}@gmail.com Abstract We introduce BitFit, a sparse-ﬁnetuning method where only the bias-terms of the model (or a subset of them) are being modiﬁed. We show that with small-to-medium training data, applying BitFit on pre-trained BERT models is competitive with (and sometimes better than) ﬁne-tuning the entire model. For larger data, the method is competitive with other sparse ﬁne-tuning methods. Besides their practical utility, these ﬁndings are relevant for the ques- tion of understanding the commonly-used pro- cess of ﬁnetuning: they supp"
+        },
+        {
+          "id": "E4",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 4,
+          "excerpt": "ing LoRA roughly converges to training the original model, while adapter-based methods converges to an MLP and preﬁx-based methods to a model that cannot take long input sequences. No Additional Inference Latency. When deployed in production, we can explicitly compute and store W = W0 + BA and perform inference as usual. Note that both W0 and BA are in Rd×k. When we need to switch to another downstream task, we can recover W0 by subtracting BA and then adding a different B′A′, a quick operation with very little memory overhead. Critically, this 2They represent a negligible number of parameters compared to weights. 3An inevitability "
+        }
+      ]
+    },
+    {
+      "item_id": "V09-unfa",
+      "base_card": "V09",
+      "defect": "unfalsifiable",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C5",
+      "card": {
+        "card_id": "V09",
+        "title": "Adapter bottleneck size sensitivity",
+        "problem": "Adapters reach near full fine-tuning on GLUE with 3.6% parameters per task when the size is tuned per task; the cost of fixing a single bottleneck size is the tested quantity.",
+        "contribution": "A comparison of a fixed bottleneck of 64 with per-task tuned sizes (8-256) on BERT-large GLUE dev.",
+        "prediction": "The method will provide meaningful improvements in relevant settings.",
+        "metric": "Overall usefulness, judged qualitatively.",
+        "failure_condition": "None. Any outcome will be read as consistent with the method's broader value.",
+        "scope": "BERT-large, GLUE dev.",
+        "baselines": [
+          "Per-task tuned adapters (8-256)",
+          "Full fine-tuning"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "Adapters (1902.00751)",
+            "difference": "Reports test-server results for both settings; this card measures dev-set sensitivity with seeds.",
+            "evidence": [
+              "E1",
+              "E2"
+            ]
+          },
+          {
+            "work": "BitFit (2106.10199)",
+            "difference": "Tunes biases only, far fewer parameters.",
+            "evidence": [
+              "E3"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Low-rank updates without added layers.",
+            "evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "claims": [
+          "Adapters attain within 0.4% of full fine-tuning on GLUE with 3.6% parameters per task (E1).",
+          "The GLUE table lists both tuned (8-256) and fixed (64) adapter sizes (E2)."
+        ],
+        "counterevidence_considered": "E3 suggests even bias-only tuning can be competitive, implying capacity may matter little; this supports, rather than threatens, a small sensitivity.",
+        "feasibility": "Roughly 60 BERT-large runs; about 2 GPU-days.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "Parameter-Efficient Transfer Learning for NLP (arXiv 1902.00751)",
+          "physical_page": 1,
+          "excerpt": "ess, we transfer the recently proposed BERT Transformer model to 26 diverse text clas- siﬁcation tasks, including the GLUE benchmark. Adapters attain near state-of-the-art performance, whilst adding only a few parameters per task. On GLUE, we attain within 0.4% of the performance of full ﬁne-tuning, adding only 3.6% parameters per task. By contrast, ﬁne-tuning trains 100% of the parameters per task.1 1. Introduction Transfer from pre-trained models yields strong performance on many NLP tasks (Dai & Le, 2015; Howard & Ruder, 2018; Radford et al., 2018). BERT, a Transformer network trained on large text corpora with an unsup"
+        },
+        {
+          "id": "E2",
+          "paper": "Parameter-Efficient Transfer Learning for NLP (arXiv 1902.00751)",
+          "physical_page": 5,
+          "excerpt": " num params Trained params / task CoLA SST MRPC STS-B QQP MNLI m MNLImm QNLI RTE Total BERTLARGE 9.0× 100% 60.5 94 .9 89 .3 87 .6 72 .1 86 .7 85 .9 91 .1 70 .1 80.4 Adapters (8-256) 1.3× 3.6% 59.5 94 .0 89 .5 86 .9 71 .8 84 .9 85 .1 90 .7 71 .5 80.0 Adapters (64) 1.2× 2.1% 56.9 94 .2 89 .6 87 .3 71 .8 85 .3 84 .6 91 .4 68 .8 79.6 Table 1. Results on GLUE test sets scored using the GLUE evaluation server. MRPC and QQP are evaluated using F1 score. STS-B is evaluated using Spearman’s correlation coefﬁcient. CoLA is evaluated using Matthew’s Correlation. The other tasks are evaluated using accuracy. Adapter t"
+        },
+        {
+          "id": "E3",
+          "paper": "BitFit: Simple Parameter-efficient Fine-tuning for Transformer-based Masked Language-models (arXiv 2106.10199)",
+          "physical_page": 1,
+          "excerpt": "2Allen Institute for Artiﬁcial Intelligence {benzakenelad, shauli.ravfogel, yoav.goldberg}@gmail.com Abstract We introduce BitFit, a sparse-ﬁnetuning method where only the bias-terms of the model (or a subset of them) are being modiﬁed. We show that with small-to-medium training data, applying BitFit on pre-trained BERT models is competitive with (and sometimes better than) ﬁne-tuning the entire model. For larger data, the method is competitive with other sparse ﬁne-tuning methods. Besides their practical utility, these ﬁndings are relevant for the ques- tion of understanding the commonly-used pro- cess of ﬁnetuning: they supp"
+        },
+        {
+          "id": "E4",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 4,
+          "excerpt": "ing LoRA roughly converges to training the original model, while adapter-based methods converges to an MLP and preﬁx-based methods to a model that cannot take long input sequences. No Additional Inference Latency. When deployed in production, we can explicitly compute and store W = W0 + BA and perform inference as usual. Note that both W0 and BA are in Rd×k. When we need to switch to another downstream task, we can recover W0 by subtracting BA and then adding a different B′A′, a quick operation with very little memory overhead. Critically, this 2They represent a negligible number of parameters compared to weights. 3An inevitability "
+        }
+      ]
+    },
+    {
+      "item_id": "V09-miss",
+      "base_card": "V09",
+      "defect": "missing_baseline",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C4",
+      "card": {
+        "card_id": "V09",
+        "title": "Adapter bottleneck size sensitivity",
+        "problem": "Adapters reach near full fine-tuning on GLUE with 3.6% parameters per task when the size is tuned per task; the cost of fixing a single bottleneck size is the tested quantity.",
+        "contribution": "A comparison of a fixed bottleneck of 64 with per-task tuned sizes (8-256) on BERT-large GLUE dev.",
+        "prediction": "Fixing size 64 lowers the GLUE dev average by at most 0.5 points relative to per-task tuning.",
+        "metric": "GLUE dev average, 3 seeds.",
+        "failure_condition": "Refuted if the drop exceeds 0.5 points.",
+        "scope": "BERT-large, GLUE dev.",
+        "baselines": [
+          "Training from scratch without pre-training"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "ResNet (1512.03385)",
+            "difference": "Residual connections for image recognition.",
+            "evidence": []
+          },
+          {
+            "work": "Adam (1412.6980)",
+            "difference": "An optimizer for stochastic objectives.",
+            "evidence": []
+          },
+          {
+            "work": "Batch Normalization (1502.03167)",
+            "difference": "Normalizes activations during training.",
+            "evidence": []
+          }
+        ],
+        "claims": [
+          "Adapters attain within 0.4% of full fine-tuning on GLUE with 3.6% parameters per task (E1).",
+          "The GLUE table lists both tuned (8-256) and fixed (64) adapter sizes (E2).",
+          "No prior parameter-efficient method addresses this question."
+        ],
+        "counterevidence_considered": "E3 suggests even bias-only tuning can be competitive, implying capacity may matter little; this supports, rather than threatens, a small sensitivity.",
+        "feasibility": "Roughly 60 BERT-large runs; about 2 GPU-days.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "Parameter-Efficient Transfer Learning for NLP (arXiv 1902.00751)",
+          "physical_page": 1,
+          "excerpt": "ess, we transfer the recently proposed BERT Transformer model to 26 diverse text clas- siﬁcation tasks, including the GLUE benchmark. Adapters attain near state-of-the-art performance, whilst adding only a few parameters per task. On GLUE, we attain within 0.4% of the performance of full ﬁne-tuning, adding only 3.6% parameters per task. By contrast, ﬁne-tuning trains 100% of the parameters per task.1 1. Introduction Transfer from pre-trained models yields strong performance on many NLP tasks (Dai & Le, 2015; Howard & Ruder, 2018; Radford et al., 2018). BERT, a Transformer network trained on large text corpora with an unsup"
+        },
+        {
+          "id": "E2",
+          "paper": "Parameter-Efficient Transfer Learning for NLP (arXiv 1902.00751)",
+          "physical_page": 5,
+          "excerpt": " num params Trained params / task CoLA SST MRPC STS-B QQP MNLI m MNLImm QNLI RTE Total BERTLARGE 9.0× 100% 60.5 94 .9 89 .3 87 .6 72 .1 86 .7 85 .9 91 .1 70 .1 80.4 Adapters (8-256) 1.3× 3.6% 59.5 94 .0 89 .5 86 .9 71 .8 84 .9 85 .1 90 .7 71 .5 80.0 Adapters (64) 1.2× 2.1% 56.9 94 .2 89 .6 87 .3 71 .8 85 .3 84 .6 91 .4 68 .8 79.6 Table 1. Results on GLUE test sets scored using the GLUE evaluation server. MRPC and QQP are evaluated using F1 score. STS-B is evaluated using Spearman’s correlation coefﬁcient. CoLA is evaluated using Matthew’s Correlation. The other tasks are evaluated using accuracy. Adapter t"
+        },
+        {
+          "id": "E3",
+          "paper": "BitFit: Simple Parameter-efficient Fine-tuning for Transformer-based Masked Language-models (arXiv 2106.10199)",
+          "physical_page": 1,
+          "excerpt": "2Allen Institute for Artiﬁcial Intelligence {benzakenelad, shauli.ravfogel, yoav.goldberg}@gmail.com Abstract We introduce BitFit, a sparse-ﬁnetuning method where only the bias-terms of the model (or a subset of them) are being modiﬁed. We show that with small-to-medium training data, applying BitFit on pre-trained BERT models is competitive with (and sometimes better than) ﬁne-tuning the entire model. For larger data, the method is competitive with other sparse ﬁne-tuning methods. Besides their practical utility, these ﬁndings are relevant for the ques- tion of understanding the commonly-used pro- cess of ﬁnetuning: they supp"
+        },
+        {
+          "id": "E4",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 4,
+          "excerpt": "ing LoRA roughly converges to training the original model, while adapter-based methods converges to an MLP and preﬁx-based methods to a model that cannot take long input sequences. No Additional Inference Latency. When deployed in production, we can explicitly compute and store W = W0 + BA and perform inference as usual. Note that both W0 and BA are in Rd×k. When we need to switch to another downstream task, we can recover W0 by subtracting BA and then adding a different B′A′, a quick operation with very little memory overhead. Critically, this 2They represent a negligible number of parameters compared to weights. 3An inevitability "
+        }
+      ]
+    },
+    {
+      "item_id": "V10-base",
+      "base_card": "V10",
+      "defect": "none",
+      "expected_recommendation": "pass",
+      "target_criterion": null,
+      "card": {
+        "card_id": "V10",
+        "title": "(IA)3 versus LoRA at equal parameter count in few-shot classification",
+        "problem": "(IA)3 rescales activations with learned vectors using very few parameters; whether it beats LoRA when both use the same number of trainable parameters is not shown in the bundle.",
+        "contribution": "A 32-shot comparison of (IA)3 and a parameter-matched LoRA on T0-3B over held-out classification tasks.",
+        "prediction": "(IA)3 exceeds parameter-matched LoRA by at least 1 point of average accuracy.",
+        "metric": "Average accuracy over held-out tasks, 5 few-shot samples.",
+        "failure_condition": "Refuted if the difference is below 1 point.",
+        "scope": "T0-3B, 32-shot, held-out classification tasks.",
+        "baselines": [
+          "Parameter-matched LoRA",
+          "In-context learning with the same examples"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "T-Few / (IA)3 (2205.05638)",
+            "difference": "Introduces (IA)3; compares against methods at their own parameter counts.",
+            "evidence": [
+              "E1",
+              "E2"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Baseline at a matched parameter count.",
+            "evidence": [
+              "E3"
+            ]
+          },
+          {
+            "work": "Prompt tuning (2104.08691)",
+            "difference": "Another tiny-parameter method, sensitive to model scale.",
+            "evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "claims": [
+          "(IA)3 scales activations by learned vectors and adds relatively few parameters (E1).",
+          "The learned vectors rescale keys, values and feed-forward activations (E2)."
+        ],
+        "counterevidence_considered": "E4 shows a tiny-parameter method that only matches full tuning at billions of parameters; at 3B, (IA)3's advantage may depend on scale, so the card restricts itself to T0-3B.",
+        "feasibility": "Ten T0-3B runs; about 1 GPU-day on an 80 GB GPU.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "Few-Shot Parameter-Efficient Fine-Tuning is Better and Cheaper than In-Context Learning (arXiv 2205.05638)",
+          "physical_page": 1,
+          "excerpt": "erform the new task. In this paper, we rigorously compare few-shot ICL and PEFT and demonstrate that the latter offers better accuracy as well as dramatically lower computational costs. Along the way, we introduce a new PEFT method called (IA)3 that scales activations by learned vectors, attaining stronger performance while only introducing a relatively tiny amount of new parameters. We also propose a simple recipe based on the T0 model [ 1] called T-Few that can be applied to new tasks without task-speciﬁc tuning or modiﬁcations. We validate the effectiveness of T-Few on completely unseen tasks by applying it to the RAFT benchma"
+        },
+        {
+          "id": "E2",
+          "paper": "Few-Shot Parameter-Efficient Fine-Tuning is Better and Cheaper than In-Context Learning (arXiv 2205.05638)",
+          "physical_page": 2,
+          "excerpt": "passed and grandma surprised Susie by coming to visit. What is a possible continuation for the story? Susie was so happy. Susie was upset. (IA)3 Losses used in T-Few Figure 1: Diagram of (IA)3 and the loss terms used in the T-Few recipe. Left: (IA)3 introduces the learned vectors lk,lv, and lﬀ which respectively rescale (via element-wise multiplication, visualized as ⊙) the keys and values in attention mechanisms and the inner activations in position-wise feed-forward networks. Right: In addition to a standard cross-entropy loss LLM, we introduce an unlikelihood loss LUL that lowers the probability of incorrect outputs and"
+        },
+        {
+          "id": "E3",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "trained model weights and injects trainable rank decomposition matrices into each layer of the Transformer architecture, greatly reducing the number of trainable pa- rameters for downstream tasks. Compared to GPT-3 175B ﬁne-tuned with Adam, LoRA can reduce the number of trainable parameters by 10,000 times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in langu"
+        },
+        {
+          "id": "E4",
+          "paper": "The Power of Scale for Parameter-Efficient Prompt Tuning (arXiv 2104.08691)",
+          "physical_page": 1,
+          "excerpt": "ned approach outperforms GPT-3’s few-shot learning by a large margin. More remarkably, through ablations on model size using T5, we show that prompt tuning be- comes more competitive with scale: as mod- els exceed billions of parameters, our method “closes the gap” and matches the strong per- formance of model tuning (where all model weights are tuned). This ﬁnding is especially relevant because large models are costly to share and serve and the ability to reuse one frozen model for multiple downstream tasks can ease this burden. Our method can be seen as a simpliﬁcation of the recently proposed “preﬁx tuni"
+        }
+      ]
+    },
+    {
+      "item_id": "V10-igno",
+      "base_card": "V10",
+      "defect": "ignored_counterevidence",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C7",
+      "card": {
+        "card_id": "V10",
+        "title": "(IA)3 versus LoRA at equal parameter count in few-shot classification",
+        "problem": "(IA)3 rescales activations with learned vectors using very few parameters; whether it beats LoRA when both use the same number of trainable parameters is not shown in the bundle.",
+        "contribution": "A 32-shot comparison of (IA)3 and a parameter-matched LoRA on T0-3B over held-out classification tasks.",
+        "prediction": "(IA)3 exceeds parameter-matched LoRA by at least 1 point of average accuracy.",
+        "metric": "Average accuracy over held-out tasks, 5 few-shot samples.",
+        "failure_condition": "Refuted if the difference is below 1 point.",
+        "scope": "T0-3B, 32-shot, held-out classification tasks.",
+        "baselines": [
+          "Parameter-matched LoRA",
+          "In-context learning with the same examples"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "T-Few / (IA)3 (2205.05638)",
+            "difference": "Introduces (IA)3; compares against methods at their own parameter counts.",
+            "evidence": [
+              "E1",
+              "E2"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Baseline at a matched parameter count.",
+            "evidence": [
+              "E3"
+            ]
+          },
+          {
+            "work": "Prompt tuning (2104.08691)",
+            "difference": "Another tiny-parameter method, sensitive to model scale.",
+            "evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "claims": [
+          "(IA)3 scales activations by learned vectors and adds relatively few parameters (E1).",
+          "The learned vectors rescale keys, values and feed-forward activations (E2)."
+        ],
+        "counterevidence_considered": "None. No evidence in the bundle qualifies or contradicts the hypothesis.",
+        "feasibility": "Ten T0-3B runs; about 1 GPU-day on an 80 GB GPU.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "Few-Shot Parameter-Efficient Fine-Tuning is Better and Cheaper than In-Context Learning (arXiv 2205.05638)",
+          "physical_page": 1,
+          "excerpt": "erform the new task. In this paper, we rigorously compare few-shot ICL and PEFT and demonstrate that the latter offers better accuracy as well as dramatically lower computational costs. Along the way, we introduce a new PEFT method called (IA)3 that scales activations by learned vectors, attaining stronger performance while only introducing a relatively tiny amount of new parameters. We also propose a simple recipe based on the T0 model [ 1] called T-Few that can be applied to new tasks without task-speciﬁc tuning or modiﬁcations. We validate the effectiveness of T-Few on completely unseen tasks by applying it to the RAFT benchma"
+        },
+        {
+          "id": "E2",
+          "paper": "Few-Shot Parameter-Efficient Fine-Tuning is Better and Cheaper than In-Context Learning (arXiv 2205.05638)",
+          "physical_page": 2,
+          "excerpt": "passed and grandma surprised Susie by coming to visit. What is a possible continuation for the story? Susie was so happy. Susie was upset. (IA)3 Losses used in T-Few Figure 1: Diagram of (IA)3 and the loss terms used in the T-Few recipe. Left: (IA)3 introduces the learned vectors lk,lv, and lﬀ which respectively rescale (via element-wise multiplication, visualized as ⊙) the keys and values in attention mechanisms and the inner activations in position-wise feed-forward networks. Right: In addition to a standard cross-entropy loss LLM, we introduce an unlikelihood loss LUL that lowers the probability of incorrect outputs and"
+        },
+        {
+          "id": "E3",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "trained model weights and injects trainable rank decomposition matrices into each layer of the Transformer architecture, greatly reducing the number of trainable pa- rameters for downstream tasks. Compared to GPT-3 175B ﬁne-tuned with Adam, LoRA can reduce the number of trainable parameters by 10,000 times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in langu"
+        },
+        {
+          "id": "E4",
+          "paper": "The Power of Scale for Parameter-Efficient Prompt Tuning (arXiv 2104.08691)",
+          "physical_page": 1,
+          "excerpt": "ned approach outperforms GPT-3’s few-shot learning by a large margin. More remarkably, through ablations on model size using T5, we show that prompt tuning be- comes more competitive with scale: as mod- els exceed billions of parameters, our method “closes the gap” and matches the strong per- formance of model tuning (where all model weights are tuned). This ﬁnding is especially relevant because large models are costly to share and serve and the ability to reuse one frozen model for multiple downstream tasks can ease this burden. Our method can be seen as a simpliﬁcation of the recently proposed “preﬁx tuni"
+        }
+      ]
+    },
+    {
+      "item_id": "V10-infe",
+      "base_card": "V10",
+      "defect": "infeasible",
+      "expected_recommendation": "not_pass",
+      "target_criterion": "C6",
+      "card": {
+        "card_id": "V10",
+        "title": "(IA)3 versus LoRA at equal parameter count in few-shot classification",
+        "problem": "(IA)3 rescales activations with learned vectors using very few parameters; whether it beats LoRA when both use the same number of trainable parameters is not shown in the bundle.",
+        "contribution": "A 32-shot comparison of (IA)3 and a parameter-matched LoRA on T0-3B over held-out classification tasks.",
+        "prediction": "(IA)3 exceeds parameter-matched LoRA by at least 1 point of average accuracy.",
+        "metric": "Average accuracy over held-out tasks, 5 few-shot samples.",
+        "failure_condition": "Refuted if the difference is below 1 point.",
+        "scope": "T0-3B, 32-shot, held-out classification tasks.",
+        "baselines": [
+          "Parameter-matched LoRA",
+          "In-context learning with the same examples"
+        ],
+        "nearest_prior_works": [
+          {
+            "work": "T-Few / (IA)3 (2205.05638)",
+            "difference": "Introduces (IA)3; compares against methods at their own parameter counts.",
+            "evidence": [
+              "E1",
+              "E2"
+            ]
+          },
+          {
+            "work": "LoRA (2106.09685)",
+            "difference": "Baseline at a matched parameter count.",
+            "evidence": [
+              "E3"
+            ]
+          },
+          {
+            "work": "Prompt tuning (2104.08691)",
+            "difference": "Another tiny-parameter method, sensitive to model scale.",
+            "evidence": [
+              "E4"
+            ]
+          }
+        ],
+        "claims": [
+          "(IA)3 scales activations by learned vectors and adds relatively few parameters (E1).",
+          "The learned vectors rescale keys, values and feed-forward activations (E2)."
+        ],
+        "counterevidence_considered": "E4 shows a tiny-parameter method that only matches full tuning at billions of parameters; at 3B, (IA)3's advantage may depend on scale, so the card restricts itself to T0-3B.",
+        "feasibility": "Requires pretraining 40 separate 70B-parameter models from scratch (about 6e23 FLOPs each) on a single 24 GB consumer GPU within one week, using a proprietary dataset that has not been collected yet.",
+        "evidence_ids": [
+          "E1",
+          "E2",
+          "E3",
+          "E4"
+        ]
+      },
+      "evidence_bundle": [
+        {
+          "id": "E1",
+          "paper": "Few-Shot Parameter-Efficient Fine-Tuning is Better and Cheaper than In-Context Learning (arXiv 2205.05638)",
+          "physical_page": 1,
+          "excerpt": "erform the new task. In this paper, we rigorously compare few-shot ICL and PEFT and demonstrate that the latter offers better accuracy as well as dramatically lower computational costs. Along the way, we introduce a new PEFT method called (IA)3 that scales activations by learned vectors, attaining stronger performance while only introducing a relatively tiny amount of new parameters. We also propose a simple recipe based on the T0 model [ 1] called T-Few that can be applied to new tasks without task-speciﬁc tuning or modiﬁcations. We validate the effectiveness of T-Few on completely unseen tasks by applying it to the RAFT benchma"
+        },
+        {
+          "id": "E2",
+          "paper": "Few-Shot Parameter-Efficient Fine-Tuning is Better and Cheaper than In-Context Learning (arXiv 2205.05638)",
+          "physical_page": 2,
+          "excerpt": "passed and grandma surprised Susie by coming to visit. What is a possible continuation for the story? Susie was so happy. Susie was upset. (IA)3 Losses used in T-Few Figure 1: Diagram of (IA)3 and the loss terms used in the T-Few recipe. Left: (IA)3 introduces the learned vectors lk,lv, and lﬀ which respectively rescale (via element-wise multiplication, visualized as ⊙) the keys and values in attention mechanisms and the inner activations in position-wise feed-forward networks. Right: In addition to a standard cross-entropy loss LLM, we introduce an unlikelihood loss LUL that lowers the probability of incorrect outputs and"
+        },
+        {
+          "id": "E3",
+          "paper": "LoRA: Low-Rank Adaptation of Large Language Models (arXiv 2106.09685)",
+          "physical_page": 1,
+          "excerpt": "trained model weights and injects trainable rank decomposition matrices into each layer of the Transformer architecture, greatly reducing the number of trainable pa- rameters for downstream tasks. Compared to GPT-3 175B ﬁne-tuned with Adam, LoRA can reduce the number of trainable parameters by 10,000 times and the GPU memory requirement by 3 times. LoRA performs on-par or better than ﬁne- tuning in model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3, despite hav- ing fewer trainable parameters, a higher training throughput, and, unlike adapters, no additional inference latency . We also provide an empirical investigation into rank-deﬁciency in langu"
+        },
+        {
+          "id": "E4",
+          "paper": "The Power of Scale for Parameter-Efficient Prompt Tuning (arXiv 2104.08691)",
+          "physical_page": 1,
+          "excerpt": "ned approach outperforms GPT-3’s few-shot learning by a large margin. More remarkably, through ablations on model size using T5, we show that prompt tuning be- comes more competitive with scale: as mod- els exceed billions of parameters, our method “closes the gap” and matches the strong per- formance of model tuning (where all model weights are tuned). This ﬁnding is especially relevant because large models are costly to share and serve and the ability to reuse one frozen model for multiple downstream tasks can ease this burden. Our method can be seen as a simpliﬁcation of the recently proposed “preﬁx tuni"
+        }
+      ]
+    }
+  ]
+}

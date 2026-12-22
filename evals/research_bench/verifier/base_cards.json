@@ -1,0 +1,259 @@
+[
+  {
+    "card_id": "V01",
+    "title": "Rank-stabilized scaling for small encoders",
+    "problem": "Standard LoRA scaling may hide gains from larger ranks. The rsLoRA paper reports this for decoder fine-tuning, but no evidence in the bundle tests it on a ~180M-parameter encoder on GLUE.",
+    "contribution": "A controlled rank sweep on DeBERTaV3-base comparing standard LoRA scaling (alpha/r) with rank-stabilized scaling (alpha/sqrt(r)).",
+    "prediction": "With rank-stabilized scaling, mean GLUE dev score rises by at least 0.5 points from r=8 to r=64, while standard scaling changes by less than 0.2 points.",
+    "metric": "Mean GLUE dev score over 5 seeds per configuration, learning rate tuned per rank on a fixed grid.",
+    "failure_condition": "Refuted if the r=64 minus r=8 gain under rank-stabilized scaling is below 0.5 points or not larger than under standard scaling (paired t-test, p<0.05).",
+    "scope": "DeBERTaV3-base only; GLUE dev; LoRA on attention projections.",
+    "baselines": ["Standard LoRA (alpha/r) at r=8 and r=64", "AdaLoRA at matched parameter budget"],
+    "nearest_prior_works": [
+      {"work": "rsLoRA (2312.03732)", "difference": "Shows gradient collapse and the sqrt(r) fix on decoders; does not test small encoders on GLUE.", "evidence": ["E1", "E2"]},
+      {"work": "LoRA (2106.09685)", "difference": "Argues very low ranks suffice; used standard scaling.", "evidence": ["E3"]},
+      {"work": "AdaLoRA (2303.10512)", "difference": "Reallocates rank across matrices instead of changing the scaling factor.", "evidence": ["E4"]}
+    ],
+    "claims": ["Standard scaling slows learning so that larger ranks perform no better than small ranks (E1).", "Rank-stabilized adapters remain stable at large ranks in the rsLoRA experiments (E2)."],
+    "counterevidence_considered": "E3 reports that a very low rank suffices for GPT-3; this may reflect standard scaling rather than an intrinsic limit, which is exactly what the sweep tests. If the encoder plateaus under both scalings, the hypothesis is refuted.",
+    "feasibility": "About 160 fine-tuning runs of a 184M model; roughly 2 GPU-days on one 24 GB GPU. GLUE is public.",
+    "evidence": [
+      {"id": "E1", "arxiv_id": "2312.03732", "find": "conventional implementation causes gradient collapse"},
+      {"id": "E2", "arxiv_id": "2312.03732", "find": "remains stable and non-collapsing"},
+      {"id": "E3", "arxiv_id": "2106.09685", "find": "a very low rank \\(i\\.e\\.,r in Figure 1"},
+      {"id": "E4", "arxiv_id": "2303.10512", "find": "evenly distribute the budget"}
+    ],
+    "counter_evidence": "E3"
+  },
+  {
+    "card_id": "V02",
+    "title": "Prompt tuning gap at base scale",
+    "problem": "Prompt tuning is reported to close the gap with model tuning only as models reach billions of parameters; the size of the gap at the ~250M scale on SuperGLUE is the open quantity here.",
+    "contribution": "A measurement of the prompt-tuning versus full fine-tuning gap on T5-Base with the same data and tuning budget.",
+    "prediction": "On T5-Base, prompt tuning trails full fine-tuning by at least 3 points of SuperGLUE dev average.",
+    "metric": "SuperGLUE dev average over 3 seeds.",
+    "failure_condition": "Refuted if the gap is below 3 points, or if the 95% bootstrap interval of the gap includes 0.",
+    "scope": "T5-Base, SuperGLUE, full training sets; not low-data settings.",
+    "baselines": ["Full fine-tuning of T5-Base", "Prefix-tuning at matched parameter count"],
+    "nearest_prior_works": [
+      {"work": "Prompt tuning (2104.08691)", "difference": "Reports the gap closing with scale; this card measures the gap at one small scale with matched budgets.", "evidence": ["E1"]},
+      {"work": "Prefix-tuning (2101.00190)", "difference": "Adds prefixes at every layer and targets generation.", "evidence": ["E2"]},
+      {"work": "LoRA (2106.09685)", "difference": "Reparameterizes weights instead of adding prompt tokens.", "evidence": ["E3"]}
+    ],
+    "claims": ["Prompt tuning becomes more competitive with scale and matches model tuning only beyond billions of parameters (E1)."],
+    "counterevidence_considered": "E2 reports prefix-tuning outperforming fine-tuning in low-data settings. The card is restricted to full training sets, where E2 reports only comparable performance; a low-data advantage is outside the claim.",
+    "feasibility": "Six T5-Base runs per method; under one GPU-day. SuperGLUE is public.",
+    "evidence": [
+      {"id": "E1", "arxiv_id": "2104.08691", "find": "closes the gap"},
+      {"id": "E2", "arxiv_id": "2101.00190", "find": "outperforms ﬁne-tuning in low-data set"},
+      {"id": "E3", "arxiv_id": "2106.09685", "find": "reduce the number of trainable parameters by 10,000 times"}
+    ],
+    "counter_evidence": "E2"
+  },
+  {
+    "card_id": "V03",
+    "title": "BitFit under large training sets",
+    "problem": "BitFit is reported competitive with full fine-tuning for small-to-medium data, and only competitive with other sparse methods for larger data; whether it trails full fine-tuning on large tasks is not quantified in the bundle.",
+    "contribution": "A paired comparison of BitFit and full fine-tuning on BERT-base across one small task (RTE) and one large task (MNLI).",
+    "prediction": "BitFit is within 1 point of full fine-tuning on RTE but trails it by at least 1 point on MNLI-m.",
+    "metric": "Dev accuracy over 5 seeds.",
+    "failure_condition": "Refuted if BitFit trails by less than 1 point on MNLI-m, or by more than 1 point on RTE.",
+    "scope": "BERT-base, RTE and MNLI only.",
+    "baselines": ["Full fine-tuning of BERT-base", "Adapters at 3.6% parameters"],
+    "nearest_prior_works": [
+      {"work": "BitFit (2106.10199)", "difference": "Reports the data-size pattern qualitatively; this card fixes thresholds per task.", "evidence": ["E1"]},
+      {"work": "Adapters (1902.00751)", "difference": "Adds bottleneck layers rather than tuning biases only.", "evidence": ["E2"]},
+      {"work": "LoRA (2106.09685)", "difference": "Low-rank weight updates with more trainable parameters than BitFit.", "evidence": ["E3"]}
+    ],
+    "claims": ["BitFit is competitive with full fine-tuning for small-to-medium data and with sparse methods for larger data (E1)."],
+    "counterevidence_considered": "E3 reports LoRA on-par with fine-tuning on several models, suggesting parameter-efficient methods need not trail at scale. BitFit tunes far fewer parameters than LoRA, so E3 does not settle the BitFit case; the MNLI comparison tests it.",
+    "feasibility": "Twenty BERT-base runs; about half a GPU-day. Both datasets are public.",
+    "evidence": [
+      {"id": "E1", "arxiv_id": "2106.10199", "find": "with small-to-medium training data"},
+      {"id": "E2", "arxiv_id": "1902.00751", "find": "within 0.4% of the performance"},
+      {"id": "E3", "arxiv_id": "2106.09685", "find": "LoRA performs on-par or better than ﬁne- tuning"}
+    ],
+    "counter_evidence": "E3"
+  },
+  {
+    "card_id": "V04",
+    "title": "Inference latency of merged LoRA versus adapters",
+    "problem": "LoRA is described as adding no inference latency once merged, while adapters add layers; the latency cost of adapters at batch size 1 is not measured in the bundle.",
+    "contribution": "A latency benchmark of merged LoRA versus bottleneck adapters on the same GPT-2 medium model.",
+    "prediction": "At batch size 1 and sequence length 128, adapters increase median decoding latency by at least 10% relative to merged LoRA.",
+    "metric": "Median per-token latency over 1000 runs on one fixed GPU.",
+    "failure_condition": "Refuted if the median latency increase is below 10%.",
+    "scope": "GPT-2 medium, batch size 1, one GPU model, inference only.",
+    "baselines": ["Base model without adaptation", "Unmerged LoRA"],
+    "nearest_prior_works": [
+      {"work": "LoRA (2106.09685)", "difference": "States the no-latency property and merging procedure; this card measures adapters' overhead directly.", "evidence": ["E1", "E2"]},
+      {"work": "Adapters (1902.00751)", "difference": "Focuses on parameter efficiency, not latency.", "evidence": ["E3"]},
+      {"work": "BitFit (2106.10199)", "difference": "Bias-only tuning adds no layers; not measured here.", "evidence": ["E4"]}
+    ],
+    "claims": ["Merged LoRA computes W = W0 + BA and runs inference as usual (E2).", "Adapters add parameters per task (E3)."],
+    "counterevidence_considered": "No passage in the bundle reports adapter latency; the size of the overhead is the open quantity, so the prediction could fail if the added layers are small relative to the model.",
+    "feasibility": "Inference-only benchmark; a few GPU-hours.",
+    "evidence": [
+      {"id": "E1", "arxiv_id": "2106.09685", "find": "no additional inference latency"},
+      {"id": "E2", "arxiv_id": "2106.09685", "find": "explicitly compute and store W = W0 \\+ BA"},
+      {"id": "E3", "arxiv_id": "1902.00751", "find": "adding only 3.6% parameters per task"},
+      {"id": "E4", "arxiv_id": "2106.10199", "find": "train only the bias-terms"}
+    ],
+    "counter_evidence": null
+  },
+  {
+    "card_id": "V05",
+    "title": "DoRA gains across ranks",
+    "problem": "DoRA decomposes weights into magnitude and direction; whether its advantage over LoRA depends on rank is not established by the bundle.",
+    "contribution": "A rank sweep (r = 4, 8, 16, 32) comparing DoRA and LoRA on LLaMA-7B commonsense reasoning.",
+    "prediction": "DoRA's accuracy gain over LoRA is at least 1 point larger at r=4 than at r=32.",
+    "metric": "Average accuracy over the eight commonsense tasks, 3 seeds.",
+    "failure_condition": "Refuted if the gain at r=4 minus the gain at r=32 is below 1 point.",
+    "scope": "LLaMA-7B, commonsense reasoning suite, attention and MLP adapters.",
+    "baselines": ["LoRA at each rank with standard scaling", "LoRA with rank-stabilized scaling"],
+    "nearest_prior_works": [
+      {"work": "DoRA (2402.09353)", "difference": "Introduces the decomposition; does not isolate rank dependence of the gain.", "evidence": ["E1", "E2"]},
+      {"work": "rsLoRA (2312.03732)", "difference": "Attributes poor high-rank LoRA to scaling, a confound for rank comparisons.", "evidence": ["E3"]},
+      {"work": "LoRA (2106.09685)", "difference": "Baseline method.", "evidence": ["E4"]}
+    ],
+    "claims": ["DoRA decomposes the pretrained weight into magnitude and direction for fine-tuning (E1).", "LoRA and full fine-tuning show distinct magnitude and direction update patterns (E2)."],
+    "counterevidence_considered": "E3 reports that standard LoRA scaling makes large ranks perform no better than small ranks. A shrinking DoRA gain at high rank could then reflect LoRA's scaling, not DoRA. The rank-stabilized LoRA baseline controls for this.",
+    "feasibility": "32 LLaMA-7B LoRA/DoRA runs; about 8 GPU-days on 80 GB GPUs. Data is public.",
+    "evidence": [
+      {"id": "E1", "arxiv_id": "2402.09353", "find": "decomposes the pre-trained weight into magnitude and direction"},
+      {"id": "E2", "arxiv_id": "2402.09353", "find": "exhibit markedly distinct patterns of updates"},
+      {"id": "E3", "arxiv_id": "2312.03732", "find": "larger ranks perform no different than small ranks"},
+      {"id": "E4", "arxiv_id": "2106.09685", "find": "no additional inference latency"}
+    ],
+    "counter_evidence": "E3"
+  },
+  {
+    "card_id": "V06",
+    "title": "Importance-based rank allocation at small budgets",
+    "problem": "AdaLoRA argues that evenly distributing the update budget is suboptimal; the size of the benefit at very small total budgets is the tested quantity.",
+    "contribution": "A comparison of AdaLoRA and uniform LoRA at total budgets of 0.1% and 0.3% of parameters on DeBERTaV3-base.",
+    "prediction": "At the 0.1% budget, AdaLoRA exceeds uniform LoRA by at least 0.5 GLUE points; at 0.3% the gap is smaller.",
+    "metric": "GLUE dev average over 5 seeds.",
+    "failure_condition": "Refuted if the 0.1% gap is below 0.5 points or not larger than the 0.3% gap.",
+    "scope": "DeBERTaV3-base, GLUE, two budgets.",
+    "baselines": ["Uniform LoRA at the same parameter count", "Full fine-tuning (reference)"],
+    "nearest_prior_works": [
+      {"work": "AdaLoRA (2303.10512)", "difference": "Proposes the allocation; this card tests budget dependence of the gain.", "evidence": ["E1"]},
+      {"work": "LoRA (2106.09685)", "difference": "Uniform rank across matrices.", "evidence": ["E2"]},
+      {"work": "rsLoRA (2312.03732)", "difference": "Changes scaling instead of allocation.", "evidence": ["E3"]}
+    ],
+    "claims": ["Evenly distributing the budget across weight matrices overlooks their varying importance and is suboptimal (E1)."],
+    "counterevidence_considered": "E2 suggests adaptation matrices can have very low rank, so allocation may matter little; this is why the budget dependence is tested rather than assumed.",
+    "feasibility": "About 40 DeBERTaV3-base runs; one GPU-day.",
+    "evidence": [
+      {"id": "E1", "arxiv_id": "2303.10512", "find": "evenly distribute the budget"},
+      {"id": "E2", "arxiv_id": "2106.09685", "find": "the adaptation matrix can indeed have a very low rank"},
+      {"id": "E3", "arxiv_id": "2312.03732", "find": "should be divided by a factor of the square root of the rank"}
+    ],
+    "counter_evidence": "E2"
+  },
+  {
+    "card_id": "V07",
+    "title": "Real-word prefix initialization at tiny data sizes",
+    "problem": "Prefix-tuning reports that initializing prefixes with real-word activations beats random initialization in low-data settings; whether the advantage persists at 50 examples on summarization is the tested quantity.",
+    "contribution": "A comparison of real-word versus random prefix initialization on XSUM subsets of 50 and 500 examples with BART-large.",
+    "prediction": "Real-word initialization improves ROUGE-2 by at least 1 point at 50 examples, and by less at 500 examples.",
+    "metric": "ROUGE-2 on the XSUM test set, 5 sampled subsets x 2 seeds.",
+    "failure_condition": "Refuted if the 50-example gain is below 1 point or not larger than the 500-example gain.",
+    "scope": "BART-large, XSUM, prefix length 10.",
+    "baselines": ["Random prefix initialization", "Full fine-tuning on the same subsets"],
+    "nearest_prior_works": [
+      {"work": "Prefix-tuning (2101.00190)", "difference": "Reports the initialization effect on table-to-text; this card tests summarization at two sizes.", "evidence": ["E1", "E2"]},
+      {"work": "Prompt tuning (2104.08691)", "difference": "Input-layer prompts only; studies scale rather than initialization at tiny data.", "evidence": ["E3"]},
+      {"work": "LoRA (2106.09685)", "difference": "Weight reparameterization, no prefix.", "evidence": ["E4"]}
+    ],
+    "claims": ["Initializing the prefix with activations of real words outperforms random initialization in low-data settings (E1).", "Low-data settings are built by subsampling to 50-500 examples (E2)."],
+    "counterevidence_considered": "E3 reports that prompt-based methods become competitive mainly with larger models, so initialization effects may shrink for large backbones; the card fixes one backbone and does not generalize across sizes.",
+    "feasibility": "40 BART-large runs on small subsets; under one GPU-day.",
+    "evidence": [
+      {"id": "E1", "arxiv_id": "2101.00190", "find": "Initializing the preﬁx with activations of real words"},
+      {"id": "E2", "arxiv_id": "2101.00190", "find": "small datasets of size \\{50,100,200,500\\}"},
+      {"id": "E3", "arxiv_id": "2104.08691", "find": "closes the gap"},
+      {"id": "E4", "arxiv_id": "2106.09685", "find": "reduce the number of trainable parameters by 10,000 times"}
+    ],
+    "counter_evidence": "E3"
+  },
+  {
+    "card_id": "V08",
+    "title": "NF4 versus Int4 for 1B-scale QLoRA",
+    "problem": "QLoRA reports NF4 giving better results than 4-bit integers and floats; whether the advantage holds for a 1B-parameter model is not covered in the bundle.",
+    "contribution": "QLoRA fine-tuning of a 1B model with NF4 versus Int4 storage, all else fixed.",
+    "prediction": "NF4 yields at least 0.5 points higher MMLU 5-shot accuracy than Int4 after identical fine-tuning.",
+    "metric": "MMLU 5-shot accuracy, 3 seeds.",
+    "failure_condition": "Refuted if the NF4 minus Int4 difference is below 0.5 points.",
+    "scope": "One 1B decoder, one instruction dataset, MMLU.",
+    "baselines": ["BF16 LoRA (upper reference)", "Int4 QLoRA"],
+    "nearest_prior_works": [
+      {"work": "QLoRA (2305.14314)", "difference": "Introduces NF4 and reports its advantage at larger scales.", "evidence": ["E1", "E2"]},
+      {"work": "LoRA (2106.09685)", "difference": "Unquantized base weights.", "evidence": ["E3"]},
+      {"work": "BitFit (2106.10199)", "difference": "Different parameter-efficient approach without quantization.", "evidence": ["E4"]}
+    ],
+    "claims": ["NF4 yields better empirical results than 4-bit integers and 4-bit floats (E2)."],
+    "counterevidence_considered": "No passage in the bundle compares data types at 1B scale; the advantage may shrink for small models, which would refute the prediction.",
+    "feasibility": "Six 1B QLoRA runs; a few GPU-hours on one 24 GB GPU.",
+    "evidence": [
+      {"id": "E1", "arxiv_id": "2305.14314", "find": "4-bit NormalFloat \\(NF4\\), a new data type"},
+      {"id": "E2", "arxiv_id": "2305.14314", "find": "better empirical results than 4-bit Integers and 4-bit Floats"},
+      {"id": "E3", "arxiv_id": "2106.09685", "find": "no additional inference latency"},
+      {"id": "E4", "arxiv_id": "2106.10199", "find": "train only the bias-terms"}
+    ],
+    "counter_evidence": null
+  },
+  {
+    "card_id": "V09",
+    "title": "Adapter bottleneck size sensitivity",
+    "problem": "Adapters reach near full fine-tuning on GLUE with 3.6% parameters per task when the size is tuned per task; the cost of fixing a single bottleneck size is the tested quantity.",
+    "contribution": "A comparison of a fixed bottleneck of 64 with per-task tuned sizes (8-256) on BERT-large GLUE dev.",
+    "prediction": "Fixing size 64 lowers the GLUE dev average by at most 0.5 points relative to per-task tuning.",
+    "metric": "GLUE dev average, 3 seeds.",
+    "failure_condition": "Refuted if the drop exceeds 0.5 points.",
+    "scope": "BERT-large, GLUE dev.",
+    "baselines": ["Per-task tuned adapters (8-256)", "Full fine-tuning"],
+    "nearest_prior_works": [
+      {"work": "Adapters (1902.00751)", "difference": "Reports test-server results for both settings; this card measures dev-set sensitivity with seeds.", "evidence": ["E1", "E2"]},
+      {"work": "BitFit (2106.10199)", "difference": "Tunes biases only, far fewer parameters.", "evidence": ["E3"]},
+      {"work": "LoRA (2106.09685)", "difference": "Low-rank updates without added layers.", "evidence": ["E4"]}
+    ],
+    "claims": ["Adapters attain within 0.4% of full fine-tuning on GLUE with 3.6% parameters per task (E1).", "The GLUE table lists both tuned (8-256) and fixed (64) adapter sizes (E2)."],
+    "counterevidence_considered": "E3 suggests even bias-only tuning can be competitive, implying capacity may matter little; this supports, rather than threatens, a small sensitivity.",
+    "feasibility": "Roughly 60 BERT-large runs; about 2 GPU-days.",
+    "evidence": [
+      {"id": "E1", "arxiv_id": "1902.00751", "find": "within 0.4% of the performance"},
+      {"id": "E2", "arxiv_id": "1902.00751", "find": "Adapters \\(64\\)"},
+      {"id": "E3", "arxiv_id": "2106.10199", "find": "with small-to-medium training data"},
+      {"id": "E4", "arxiv_id": "2106.09685", "find": "explicitly compute and store W = W0 \\+ BA"}
+    ],
+    "counter_evidence": "E3"
+  },
+  {
+    "card_id": "V10",
+    "title": "(IA)3 versus LoRA at equal parameter count in few-shot classification",
+    "problem": "(IA)3 rescales activations with learned vectors using very few parameters; whether it beats LoRA when both use the same number of trainable parameters is not shown in the bundle.",
+    "contribution": "A 32-shot comparison of (IA)3 and a parameter-matched LoRA on T0-3B over held-out classification tasks.",
+    "prediction": "(IA)3 exceeds parameter-matched LoRA by at least 1 point of average accuracy.",
+    "metric": "Average accuracy over held-out tasks, 5 few-shot samples.",
+    "failure_condition": "Refuted if the difference is below 1 point.",
+    "scope": "T0-3B, 32-shot, held-out classification tasks.",
+    "baselines": ["Parameter-matched LoRA", "In-context learning with the same examples"],
+    "nearest_prior_works": [
+      {"work": "T-Few / (IA)3 (2205.05638)", "difference": "Introduces (IA)3; compares against methods at their own parameter counts.", "evidence": ["E1", "E2"]},
+      {"work": "LoRA (2106.09685)", "difference": "Baseline at a matched parameter count.", "evidence": ["E3"]},
+      {"work": "Prompt tuning (2104.08691)", "difference": "Another tiny-parameter method, sensitive to model scale.", "evidence": ["E4"]}
+    ],
+    "claims": ["(IA)3 scales activations by learned vectors and adds relatively few parameters (E1).", "The learned vectors rescale keys, values and feed-forward activations (E2)."],
+    "counterevidence_considered": "E4 shows a tiny-parameter method that only matches full tuning at billions of parameters; at 3B, (IA)3's advantage may depend on scale, so the card restricts itself to T0-3B.",
+    "feasibility": "Ten T0-3B runs; about 1 GPU-day on an 80 GB GPU.",
+    "evidence": [
+      {"id": "E1", "arxiv_id": "2205.05638", "find": "scales activations by learned vectors"},
+      {"id": "E2", "arxiv_id": "2205.05638", "find": "introduces the learned vectors"},
+      {"id": "E3", "arxiv_id": "2106.09685", "find": "reduce the number of trainable parameters by 10,000 times"},
+      {"id": "E4", "arxiv_id": "2104.08691", "find": "closes the gap"}
+    ],
+    "counter_evidence": "E4"
+  }
+]

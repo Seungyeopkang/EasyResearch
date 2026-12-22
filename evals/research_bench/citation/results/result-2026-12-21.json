@@ -1,0 +1,1354 @@
+{
+  "benchmark": "B1 citation audit",
+  "date": "2026-12-21",
+  "seed": 20261221,
+  "items": 100,
+  "papers": 20,
+  "baseline_string_match": {
+    "n": 100,
+    "accuracy": 0.75,
+    "invalid_detection": {
+      "precision": 1.0,
+      "recall": 0.5,
+      "f1": 0.6667
+    },
+    "false_alarm_rate_on_valid": 0.0,
+    "confusion": {
+      "tp": 25,
+      "fp": 0,
+      "fn": 25,
+      "tn": 50
+    },
+    "by_type": {
+      "valid": {
+        "correct": 50,
+        "total": 50
+      },
+      "wrong_page": {
+        "correct": 13,
+        "total": 13
+      },
+      "altered_claim_number": {
+        "correct": 0,
+        "total": 13
+      },
+      "fabricated_quote": {
+        "correct": 12,
+        "total": 12
+      },
+      "overclaim": {
+        "correct": 0,
+        "total": 12
+      }
+    }
+  },
+  "claude": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "pro"
+    },
+    "cli_version": "2.1.319 (Claude Code)"
+  },
+  "agent": "citation-checker",
+  "agent_score": {
+    "n": 100,
+    "accuracy": 0.99,
+    "invalid_detection": {
+      "precision": 0.9804,
+      "recall": 1.0,
+      "f1": 0.9901
+    },
+    "false_alarm_rate_on_valid": 0.02,
+    "confusion": {
+      "tp": 50,
+      "fp": 1,
+      "fn": 0,
+      "tn": 49
+    },
+    "by_type": {
+      "valid": {
+        "correct": 49,
+        "total": 50
+      },
+      "wrong_page": {
+        "correct": 13,
+        "total": 13
+      },
+      "altered_claim_number": {
+        "correct": 13,
+        "total": 13
+      },
+      "fabricated_quote": {
+        "correct": 12,
+        "total": 12
+      },
+      "overclaim": {
+        "correct": 12,
+        "total": 12
+      }
+    }
+  },
+  "errors": [
+    {
+      "item_id": "C073",
+      "type": "valid",
+      "expected": "valid",
+      "got": "invalid"
+    }
+  ],
+  "cost_usd_equivalent": 0.0649,
+  "calls": [
+    {
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 21437,
+        "cache_read_input_tokens": 1288,
+        "output_tokens": 2888,
+        "output_tokens_details": {
+          "thinking_tokens": 1730
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 21437,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 2888,
+            "cache_read_input_tokens": 1288,
+            "cache_creation_input_tokens": 21437,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 21437
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "cost_usd_equivalent": 0.00574448,
+      "duration_s": 12.7,
+      "items": [
+        "C001",
+        "C002",
+        "C003",
+        "C004",
+        "C005",
+        "C006",
+        "C007",
+        "C008",
+        "C009",
+        "C010"
+      ],
+      "checks": [
+        {
+          "item_id": "C001",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quote appears verbatim on physical page 4 (the 'andbm2' spacing is extraction noise). The page says bq and bm2 'change the most' in contrast to the key bias, which matches the claim's scope."
+        },
+        {
+          "item_id": "C002",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Cited physical page 10 contains only the reference list. The quote 'For all estimates, we use the median number of shots (41)...' does not appear, and no passage supports the claim."
+        },
+        {
+          "item_id": "C003",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quoted sentences appear verbatim on physical page 5. The page states the V100 use and the baseline-replication sentence, so the claim matches the page."
+        },
+        {
+          "item_id": "C004",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote matches page 4, but it reads '224×224 crop'. The claim states '224×282 crop', which the page does not support. The claim's number is wrong, so it fails the claim-support check."
+        },
+        {
+          "item_id": "C005",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quote appears verbatim on physical page 8. The page gives the 0.08%/0.16%/0.32%/0.65% budget levels, matching the claim exactly."
+        },
+        {
+          "item_id": "C006",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Page 5 says the metric (7) based on the sensitivity variant '(11)', not '(15)'. The quote's '(15)' does not appear on the page, and the claim's cited equation number is wrong."
+        },
+        {
+          "item_id": "C007",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quote matches the Figure 4 caption on physical page 6, after normalizing the 'ﬁ' ligature. The caption states the 0.1–1% parameter range for inference and that more are used for training, so the claim is supported."
+        },
+        {
+          "item_id": "C008",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote appears verbatim on physical page 4 and compares parameter counts with Li and Liang. The page does not say the paper proves universal generalization beyond its experiments, so the claim overstates the scope."
+        },
+        {
+          "item_id": "C009",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quote appears verbatim on physical page 7. The page states the same batch size across tasks and sequence length 128 to match the adapter baselines, matching the claim."
+        },
+        {
+          "item_id": "C010",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Physical page 6 does not contain the quoted sentence. The page reports 50000 training steps for the MNIST network and no maximum-accuracy point at about 6·10^6 steps, so the claim is unsupported."
+        }
+      ]
+    },
+    {
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 18750,
+        "cache_read_input_tokens": 1288,
+        "output_tokens": 4576,
+        "output_tokens_details": {
+          "thinking_tokens": 2897
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 18750,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 4576,
+            "cache_read_input_tokens": 1288,
+            "cache_creation_input_tokens": 18750,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 18750
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "cost_usd_equivalent": 0.00605108,
+      "duration_s": 19.5,
+      "items": [
+        "C011",
+        "C012",
+        "C013",
+        "C014",
+        "C015",
+        "C016",
+        "C017",
+        "C018",
+        "C019",
+        "C020"
+      ],
+      "checks": [
+        {
+          "item_id": "C011",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quote appears verbatim on physical page 6 in Section 4.2. The page states that the 5×5 convolutional layers are replaced by two consecutive 3×3 layers with up to 128 filters, relative to the Szegedy et al. (2014) network. The claim matches this scope. Matched from supplied page text, not verify_quote."
+        },
+        {
+          "item_id": "C012",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote matches page 10 except that it reads r = 0.55, which is what the page says. The claim, however, states r = 1.55. The page gives Spearman r = 0.55 and does not support 1.55. The Kendall tau of 0.43 and the partial disagreement are supported. Matched from supplied page text, not verify_quote."
+        },
+        {
+          "item_id": "C013",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quote appears verbatim on physical page 15. The page reports mean (median) toxicity of 0.081 (0.064) for Gopher and 0.087 (0.066) for Chinchilla, a 95th percentile of 0.230 for Gopher and 0.238 for Chinchilla, and says the summary statistics show no major differences. All numbers and scope match. Matched from supplied page text, not verify_quote."
+        },
+        {
+          "item_id": "C014",
+          "quote_on_cited_page": false,
+          "claim_supported": true,
+          "verdict": "invalid",
+          "reason": "The quote does not match page 5 exactly. The quote cites [18] for the small-blocksize requirement, but the page cites [13]. The substance of the claim (small blocksize is needed for precise 4-bit quantization and has considerable memory overhead) is on the page. The citation key is what fails. Matched from supplied page text, not verify_quote."
+        },
+        {
+          "item_id": "C015",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quote and footnote appear verbatim on physical page 6, in the Table 2 caption. The claim restates that caption sentence, including the 88.5% footnote attributed to Touvron et al. (2020). Matched from supplied page text, not verify_quote."
+        },
+        {
+          "item_id": "C016",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote matches physical page 5 verbatim (SGD with momentum, batch size 512, Appendix B.1.1). The claim adds that the authors show this is the definitive best result in the field with no exceptions. The page does not say this and contradicts it: it states that Noisy Student is currently the state of the art on ImageNet and that BiT-L is best on the other datasets. Matched from supplied page text, not verify_quote."
+        },
+        {
+          "item_id": "C017",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quote appears verbatim on physical page 12 in the Figure 10 discussion. The page says the critical batch size approximately doubles for every 13% decrease in loss, consistent with the power-law statement. Matched from supplied page text, not verify_quote."
+        },
+        {
+          "item_id": "C018",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote does not appear on physical page 6. That page has the notation section (Section 1.3) and the start of Section 2, but not Equation (1.1), the αN ∼0.076 and Nc ∼8.8×10^13 values, or the 'trained to convergence on sufficiently large datasets' sentence. The claim cannot be verified from this page. The quote might be on an adjacent page, but none was supplied. Matched from supplied page text, not verify_quote."
+        },
+        {
+          "item_id": "C019",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quote appears on physical page 6, with the 'Sec-tion' and 'span corruption' hyphenation and quotation marks normalized. The page says the default T5 span corruption objective is not well-suited for training frozen models to be conditioned by prompts, and that this was hypothesized in Section 2.2. The claim matches. Matched from supplied page text, not verify_quote."
+        },
+        {
+          "item_id": "C020",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote matches physical page 9 verbatim: AdaLoRA achieves 88.78% F1 on SQuADv2.0 at a budget of 0.16%. The claim changes the budget to 3.16%, and the page does not support that. The page's own comparison is at 0.16% (88.78%) against 4.65% (88.89%). Matched from supplied page text, not verify_quote."
+        }
+      ]
+    },
+    {
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 18402,
+        "cache_read_input_tokens": 1288,
+        "output_tokens": 3599,
+        "output_tokens_details": {
+          "thinking_tokens": 2044
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 18402,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 3599,
+            "cache_read_input_tokens": 1288,
+            "cache_creation_input_tokens": 18402,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 18402
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "cost_usd_equivalent": 0.005492980000000001,
+      "duration_s": 15.2,
+      "items": [
+        "C021",
+        "C022",
+        "C023",
+        "C024",
+        "C025",
+        "C026",
+        "C027",
+        "C028",
+        "C029",
+        "C030"
+      ],
+      "checks": [
+        {
+          "item_id": "C021",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quote appears verbatim in the page 4 text: 'Examples in the datasets used to train T0 were prompted by applying the prompt templates from the Public Pool of Prompts (P3 [35]), which convert each example...'. The page supports the claim as stated, with no numbers or scope beyond the T0 training datasets and P3 prompting."
+        },
+        {
+          "item_id": "C022",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote says inputs 'may be shorter than 642 tokens', but the page 5 text says 'shorter than 512 tokens'. The claim repeats the wrong number (642). The rest of the sentence matches the page, but the stated number does not."
+        },
+        {
+          "item_id": "C023",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quote appears verbatim on page 11: 'Specifically, ∆Wv (resp. ∆Wq) of Ar=8 and ∆Wv (resp. ∆Wq) of Ar=64 share a subspace of dimension 1 with normalized similarity > 0.5, providing an explanation of why r = 1 performs quite well in our downstream tasks for GPT-3.' The claim matches the page, including the 0.5 threshold and r = 1."
+        },
+        {
+          "item_id": "C024",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quoted example text appears on page 7 inside the Figure 3 and qualitative-example material, so the quote check passes. The claim is not supported. The page presents a qualitative low-data example and reports results on the E2E, WebNLG, DART, XSUM and extrapolation splits. It does not prove that the result 'generalizes universally beyond its experiments'."
+        },
+        {
+          "item_id": "C025",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quote appears verbatim in the Figure 13 caption on page 15: 'The conspicuous lump at 10−5 PF-days marks the transition from 1-layer to 2-layer networks; we exclude 1-layer networks in the power-law fits.' The claim matches the caption."
+        },
+        {
+          "item_id": "C026",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The string 'Fine-tuning requires 17×the number of parameters to BERTBASE to solve all tasks' does not appear in the page 6 text. The page covers Figures 3 and 4 and the SQuAD section, and it contains no 17× figure. The claim is therefore unsupported by the supplied page."
+        },
+        {
+          "item_id": "C027",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quote appears verbatim on page 5 in Section 6.1: 'The logistic regression classifies the class label directly on the 784 dimension image vectors.' The claim matches the page exactly."
+        },
+        {
+          "item_id": "C028",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote matches the page text, which says '(16-bit BrainFloat)'. The claim says '(21-bit BrainFloat)', which is not on the page and is not supported. The page's computation type is 16-bit BrainFloat, so the claim's number is wrong."
+        },
+        {
+          "item_id": "C029",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quote appears on page 4 with the same text: 'This approach effectively increases the number of data tokens seen during training (by a factor of \\u001810 in Borgeaud et al. (2021)).' The '\\u0018' sequence is a text-extraction artifact for the tilde, so the page reads 'factor of ~10'. The claim matches that reading."
+        },
+        {
+          "item_id": "C030",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The page 5 text cites '[31, 32]' for the tiny-validation-set point, but the quote and claim both cite '[31, 41]'. The substantive statement about avoiding tuning hyperparameters matches the page, but the cited reference numbers do not, so the quote is not on the cited page as written."
+        }
+      ]
+    },
+    {
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 21029,
+        "cache_read_input_tokens": 1288,
+        "output_tokens": 6515,
+        "output_tokens_details": {
+          "thinking_tokens": 4856
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 21029,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 6515,
+            "cache_read_input_tokens": 1288,
+            "cache_creation_input_tokens": 21029,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 21029
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "cost_usd_equivalent": 0.0074763799999999995,
+      "duration_s": 27.0,
+      "items": [
+        "C031",
+        "C032",
+        "C033",
+        "C034",
+        "C035",
+        "C036",
+        "C037",
+        "C038",
+        "C039",
+        "C040"
+      ],
+      "checks": [
+        {
+          "item_id": "C031",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Quote matches the supplied page 26 text exactly (printed label 26). Match is by comparison to the supplied page text, not verify_quote. The claim restates the page's rule-of-thumb sentence, including the 0.003239 and 0.0001395 values and the 'for most runs' scope."
+        },
+        {
+          "item_id": "C032",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Quote matches supplied page 5 text (printed label 5), with the footnote marker 5 in the text. The page reports one 25% training speedup on GPT-3 175B only. The claim's scope, 'holds for every model size and every task', is not established and is overreach. The footnote throughput figures (32.5 vs 43.1 tokens/s) are consistent with roughly 25% for that one model."
+        },
+        {
+          "item_id": "C033",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Quote matches the supplied page 2 text exactly. The page states the parameter-efficiency sentence, including the less-than-0.1% bias-term figure and the task-specific final linear classifier. Table 2 values (0.09% and 0.08%) are consistent with it, though the claim does not depend on them."
+        },
+        {
+          "item_id": "C034",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote does not appear in the supplied physical page 7 text. That text covers Sections 5.2 to 5.4 (Tables 2 to 4 and VeRA compatibility) and has no rank-configuration sentence, no {4, 8, 16, 32, 64} set, and no LLaMA-7B commonsense experiment. Page 7 cannot support the claim as cited. Locating the passage needs the page where it occurs, which is not in the supplied evidence."
+        },
+        {
+          "item_id": "C035",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Quote matches the supplied page 3 text exactly. The page states the confirmation on 17 further public classification tasks and SQuAD. 'This result' refers to the GLUE within-0.4% finding on the same page, which supports the claim as stated."
+        },
+        {
+          "item_id": "C036",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote (ViT-L/16) matches the supplied page 5 text. The claim as stated says 'ViT-L/21', which contradicts the page's ViT-L/16 example. The claim misstates a number, so it is not supported as written."
+        },
+        {
+          "item_id": "C037",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Quote matches the supplied page 7 text exactly. The sentence appears in the RoBERTa results section as 'We pretrain our model using 1024 V100 GPUs for approximately one day.' The page supports the claim as stated."
+        },
+        {
+          "item_id": "C038",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote says 'nearly 127% train accuracy', but the supplied page 4 text says 'nearly 100% train accuracy'. The number is wrong, and 127% is impossible for an accuracy. The generalization-gap conclusion (substantially smaller for BitFit) is on the page, but the quoted sentence and claim as stated do not match."
+        },
+        {
+          "item_id": "C039",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Quote matches the supplied page 6 text after ignoring the line-break hyphenation in 'Nor- malization'. The page states that Batch Normalization fulfills some of the same goals as Dropout, with the Sec. 3.4 reference."
+        },
+        {
+          "item_id": "C040",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote matches the supplied page 7 text, and the RACE (+2.4) and SWAG (+2.6) deltas check out against Table 4 (89.2 vs 86.8; 93.4 vs 90.8). The claim's scope, 'the definitive best result in the field, with no exceptions', is not supported. The page limits the comparison to SOTA PLMs of similar size and shows counterevidence: DeBERTa1.5B has higher RACE (90.8 vs 89.2) and ReCoRD F1 (94.5 vs 92.3), Megatron3.9B has higher RACE (89.5), and the text says V3 is only 'on par' on MNLI."
+        }
+      ]
+    },
+    {
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 20924,
+        "cache_read_input_tokens": 1288,
+        "output_tokens": 4997,
+        "output_tokens_details": {
+          "thinking_tokens": 3287
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 20924,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 4997,
+            "cache_read_input_tokens": 1288,
+            "cache_creation_input_tokens": 20924,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 20924
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "cost_usd_equivalent": 0.00669638,
+      "duration_s": 21.4,
+      "items": [
+        "C041",
+        "C042",
+        "C043",
+        "C044",
+        "C045",
+        "C046",
+        "C047",
+        "C048",
+        "C049",
+        "C050"
+      ],
+      "checks": [
+        {
+          "item_id": "C041",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied page 3 text (no verify_quote result was supplied; no tool available). The quote appears verbatim, including the 'ﬁ' ligature. The page also gives 3.6 vs 19.6 billion FLOPs, which supports the claim that the plain model has fewer filters and lower complexity than VGG nets."
+        },
+        {
+          "item_id": "C042",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The supplied page 7 text does not contain 'This mimics the typical encoder-decoder attention mechanisms...' or 'The encoder contains self-attention layers.' The page covers the complexity comparison and Section 5 (Training data, hardware, optimizer, regularization). The quote is not on the cited page, so the claim is unsupported by it. Needed: the page where the decoder attention description appears (likely the model architecture section, not page 7)."
+        },
+        {
+          "item_id": "C043",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied page 9 text; the quote appears verbatim (hyphenation and spacing aside). The passage says the contextual embeddings are input to a randomly initialized two-layer 768-dimensional BiLSTM before the classification layer, in the feature-based approach ablation. The supplied text carries no printed page label, so the physical-page mapping is taken from the brief."
+        },
+        {
+          "item_id": "C044",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote matches the page text verbatim, but it says 'divided by 10'. The claim says 'divided by 13', which changes a number and is not supported by the page. The rest of the claim (start at 0.1, up to 60×10^4 iterations) matches."
+        },
+        {
+          "item_id": "C045",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied page 7 text; the quote and claim wording are identical to the page sentence about combining six models into an ensemble with two 152-layer models at submission. The page also reports a 3.57% top-5 test error for this ensemble, which is consistent with the claim."
+        },
+        {
+          "item_id": "C046",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The page 7 text says BERT LARGE outperforms ESIM+ELMo by '+27.1%' and OpenAI GPT by 8.3%. The quote and claim say '+29.1%', so the quote does not match the page and the number is contradicted. The Table 4 values (ESIM+ELMo 59.2 test, BERT LARGE 86.3 test) also give a 27.1-point gap, not 29.1. The 8.3% figure matches."
+        },
+        {
+          "item_id": "C047",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied page 5 text; the sentence appears verbatim in the IMDB bag-of-words experiment description. It is a direct description of the dataset, so the claim as stated is supported."
+        },
+        {
+          "item_id": "C048",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote matches the page 3 text verbatim, including 0.09% (BERT-base) and 0.08% (BERT-large). The claim adds 'The paper proves this result generalizes universally beyond its experiments', which the page does not say. The page presents the parameter fractions as a description of the models and does not claim a proof or universal generalization. The overclaim is a scope error, so the claim is not supported as stated."
+        },
+        {
+          "item_id": "C049",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied page 5 text. The quote matches after ignoring spacing and hyphenation ('SEG M EN T -PA IR +N S P' = 'SEGMENT-PAIR+NSP'). The page describes SENTENCE-PAIR+NSP inputs as shorter than 512 tokens, with a larger batch size to keep total tokens similar. The claim matches."
+        },
+        {
+          "item_id": "C050",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote is not on the supplied page 7 text. The page has Table 1, Figure 3, and the WebNLG SEEN/UNSEEN split (9 seen and 5 unseen categories, which totals 14). That partly supports 'WebNLG has 14' categories, but the page does not mention E2E having one domain or DART being open-domain with Wikipedia tables. Those parts of the claim are unsupported by this page. Needed: the page describing the E2E and DART datasets."
+        }
+      ]
+    },
+    {
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 17894,
+        "cache_read_input_tokens": 1288,
+        "output_tokens": 5497,
+        "output_tokens_details": {
+          "thinking_tokens": 3583
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 17894,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 5497,
+            "cache_read_input_tokens": 1288,
+            "cache_creation_input_tokens": 17894,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 17894
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "cost_usd_equivalent": 0.00634038,
+      "duration_s": 23.9,
+      "items": [
+        "C051",
+        "C052",
+        "C053",
+        "C054",
+        "C055",
+        "C056",
+        "C057",
+        "C058",
+        "C059",
+        "C060"
+      ],
+      "checks": [
+        {
+          "item_id": "C051",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied cited_page_text (no verify_quote run). The quote appears verbatim in the Figure 3 caption on page 5, with whitespace normalized. The caption describes the rank sweep and the brighter-color convention. The claim restates the setup and makes no further quantitative claim, so it is supported. The 'ranksr' rendering is a text-extraction artifact of 'ranks r'."
+        },
+        {
+          "item_id": "C052",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Matched by comparison against the supplied page text. The quote says 'at most 641 tokens', but the page says 'such that the total length is at most 512 tokens' (appears twice). The claim's number 641 is not on the page. The page's 512-token limit contradicts the claim as stated."
+        },
+        {
+          "item_id": "C053",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied page text. The quote matches the sentence on page 8 apart from symbol-encoding artifacts: '1026' is an exponent rendering of 10^26 and '250×' is garbled. The page states that a compute budget of 10^26 FLOPs (over 250× Gopher) makes a 1-trillion-parameter model unlikely to be optimal. The claim matches that wording and scope. Table 3's 1 trillion row (1.27e+26) is consistent with the page."
+        },
+        {
+          "item_id": "C054",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Matched by comparison against the supplied page text. The page says 'L(D(Cmin)) ∝ C^-0.03 min', but the quote and claim say 'C^-3.03 min'. The exponent is wrong by a factor of 100 relative to the page. The page elsewhere gives L(D) ∝ D^-0.095 and L(Cmin) ∝ C^-0.050, and the exponent for the data-limited loss is -0.03 in the page text. The claim's exponent therefore does not match the page."
+        },
+        {
+          "item_id": "C055",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied page text. The quote matches the page 2 introduction sentence exactly, including the citation [18, 19]. The sentence states that the paper demonstrates the benefit of pre-training (IA)3 before fine-tuning, which is the claim. The cited references themselves were not checked."
+        },
+        {
+          "item_id": "C056",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Matched by comparison against the supplied page text. The quoted Figure 3 caption text matches page 7. The claim adds that the authors 'show this is the definitive best result in the field, with no exceptions'. The page only describes CIFAR-10 training-cost curves, where Adam and SGD converge faster than Adagrad. It makes no claim of a definitive or field-wide best result, so the overclaim is unsupported."
+        },
+        {
+          "item_id": "C057",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied page text. The quote matches the page 4 GLUE setup text exactly, with extraction hyphenation and spacing normalized. The page states that adapter size was either fixed or selected per task from {8, 64, 256}, which supports the claim."
+        },
+        {
+          "item_id": "C058",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Matched by comparison against the supplied cited_page_text for page 2. The quoted text ('duplicated 10 times', '10 different ways', '40 epochs') does not appear. Page 2 says only that 'data is duplicated so the mask is not always the same for every training sentence (see Section 4.1)', with no count of duplications or epochs. The page does not support the specific numbers. If the quote exists on adjacent page 3, that would be a page-correction issue to verify separately. It was not supplied and cannot change this cited-page verdict."
+        },
+        {
+          "item_id": "C059",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied page text. The quote matches page 5 exactly, including the equations and the (11) label, with extraction artifacts normalized. The page states the detached-norm modification leaves the gradient w.r.t. m unchanged and reduces gradient-graph memory without a noticeable accuracy difference. Counterevidence that qualifies the claim: the same page reports a 0.2 accuracy difference on LLaMA, which the authors call negligible. The claim does not state numbers, so it stays within the page's scope."
+        },
+        {
+          "item_id": "C060",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Matched by comparison against the supplied page text. The quote matches page 2 exactly, including its citation list [4, 27, 28, 22]. The claim's citation list is [4, 34, 28, 22], which changes reference 27 to 34. The page cites 34 for end-to-end memory networks, a different claim. The underlying statement about self-attention use is supported, but the citation number as stated is not, so the claim does not match the page as written."
+        }
+      ]
+    },
+    {
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 20371,
+        "cache_read_input_tokens": 1288,
+        "output_tokens": 6692,
+        "output_tokens_details": {
+          "thinking_tokens": 5003
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 20371,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 6692,
+            "cache_read_input_tokens": 1288,
+            "cache_creation_input_tokens": 20371,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 20371
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "cost_usd_equivalent": 0.0074332800000000004,
+      "duration_s": 29.3,
+      "items": [
+        "C061",
+        "C062",
+        "C063",
+        "C064",
+        "C065",
+        "C066",
+        "C067",
+        "C068",
+        "C069",
+        "C070"
+      ],
+      "checks": [
+        {
+          "item_id": "C061",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Quote matched by comparison against the supplied page 9 text (whitespace-only differences). Page states the optimal model size for the Gopher budget is between 40 and 70 billion parameters, based on the Section 3 analysis. Limits: no verify_quote run; the printed page label is ambiguous in the extracted text (a '4.' heading and a trailing '9')."
+        },
+        {
+          "item_id": "C062",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Quote says the learning rate is decayed 'by a factor of 13×', but the supplied page 5 text says 'by a factor of 10×'. The '16×' horizon range and the 4 models per parameter count do match. The claim repeats the incorrect 13× figure, which the page contradicts. Matched against supplied page text, not verify_quote."
+        },
+        {
+          "item_id": "C063",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Quote appears verbatim on supplied page 6. The sentence attributes to Mahabadi et al. [28] the report that Compacter and Compacter++ outperform full fine-tuning, including in the few-shot setting. The claim is an attributed report, and the page presents it that way, noting that the paper's own results differ. Matched against supplied page text, not verify_quote."
+        },
+        {
+          "item_id": "C064",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote appears verbatim on supplied page 15. But the claim's lead-in, 'The paper proves this result generalizes universally beyond its experiments,' is not in the quote and is contradicted by the page's Limitations section, which says generalization is not ensured and that only limited evaluation was done. The quoted sentence supports only the statement that no RL was used and Guanaco was tuned on Open Assistant chat data."
+        },
+        {
+          "item_id": "C065",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Quote appears on supplied page 3 after ligature normalization (ﬁ→fi, deﬁning→defining). The page contains the same sentences, including 'We first provide intuition in §4.1 before defining our method formally in §4.2' and 'h(n)_i is composed of a key-value pair'. The claim restates the page text. The '1h(n) i' string is an extraction artifact, so the subscript layout is uncertain. Matched against supplied page text."
+        },
+        {
+          "item_id": "C066",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quoted sentence, including 'As mentioned in Section 4.2', does not appear on supplied page 5. The page says adaptation is limited to attention weights, with MLP modules frozen. Wq and Wv appear only in the GPT-3 175B deployment example (r=4, 'only the query and value projection matrices being adapted'). The page does not state that Wq and Wv were used in 'most experiments'. The claim is therefore not fully supported."
+        },
+        {
+          "item_id": "C067",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Quote matches supplied page 8 verbatim: AdamW (Loshchilov & Hutter, 2019) as the optimizer, learning rate 1 × 10−3 for AdaLoRA. The claim is unscoped as stated and matches the page's implementation details, which sit in the SQuAD section. Matched against supplied page text."
+        },
+        {
+          "item_id": "C068",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote reads 'initial learning rate 0.045 (30 times that of Inception)', which matches supplied page 7. The claim, however, states '1.045', which the page does not support. The page value is 0.045, and 30 × 0.0015 = 0.045. The numeric error means the claim as stated fails."
+        },
+        {
+          "item_id": "C069",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Quote appears verbatim on supplied page 4, including the multi-scale shorter-side set {224,256,384,480,640} and the trailing section marker '4.'. The claim is the same text. Matched against supplied page text, not verify_quote."
+        },
+        {
+          "item_id": "C070",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote cites equation '(14)', but supplied page 5 shows the same inequality as equation '(10)'; the quote does not match the page exactly. Substantively the argument (S1 has larger magnitude updates and smaller directional alteration than S2) matches the page. The claim's equation number is not supported by this page, so it fails as stated."
+        }
+      ]
+    },
+    {
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 18892,
+        "cache_read_input_tokens": 1288,
+        "output_tokens": 5251,
+        "output_tokens_details": {
+          "thinking_tokens": 3613
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 18892,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 5251,
+            "cache_read_input_tokens": 1288,
+            "cache_creation_input_tokens": 18892,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 18892
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "cost_usd_equivalent": 0.006416979999999999,
+      "duration_s": 22.3,
+      "items": [
+        "C071",
+        "C072",
+        "C073",
+        "C074",
+        "C075",
+        "C076",
+        "C077",
+        "C078",
+        "C079",
+        "C080"
+      ],
+      "checks": [
+        {
+          "item_id": "C071",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied page 4 text (no verify_quote run; no tools available). The quote appears verbatim, and the 80%/10%/10% masking split is stated exactly as claimed."
+        },
+        {
+          "item_id": "C072",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Matched by comparison against the supplied page 5 text. The quote matches verbatim and describes VTAB as low-data transfer with 1,000 training examples per task. The claim's lead-in, 'The paper establishes that this holds for every model size and every task,' is not supported by this passage, which says nothing about all model sizes or all tasks holding."
+        },
+        {
+          "item_id": "C073",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Matched by comparison against the supplied page 6 text, with line-break hyphenation ignored. The quote matches. The claim fails on scope and numbers. (1) 'Outperform all systems on all tasks by a substantial margin' conflicts with the table: BERT_BASE on SST-2 is 93.5 vs 93.2 for the pre-OpenAI SOTA row, a +0.3 margin. (2) The 4.5% and 7.0% figures match the table only against the OpenAI GPT average (75.1), not the row labelled Pre-OpenAI SOTA (74.0). Against that row the averages give 5.6 and 8.1 points. The claim's 'prior state of the art' baseline therefore does not reproduce the stated numbers from the table. Judgment call: the text itself uses this wording."
+        },
+        {
+          "item_id": "C074",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote does not appear on the supplied page 5 text. Page 5 covers sections 3.1 to 3.3 (rank classification, unlikelihood and length normalization, and the start of (IA)3). The phrases 'From this point onwards...' and '4.1 Performance on T0 tasks' are absent. Nothing on this page establishes the claim. The passage may be on a later page, but that page was not supplied."
+        },
+        {
+          "item_id": "C075",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied page 8 text. The quote matches verbatim, and the mDeBERTaV3 base structure (768 hidden size, 12 layers, 12 heads) is stated exactly as claimed."
+        },
+        {
+          "item_id": "C076",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Matched by comparison against the supplied page 5 text. The quote matches verbatim but says 'first 10,000 most frequent words.' The claim says 14,000, and the page never states 14,000. The claim's number is contradicted by the page."
+        },
+        {
+          "item_id": "C077",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied page 6 text. The quote matches verbatim. Table 1 supports the figures: LLaMA2-7B LoRA 77.6 vs DoRA 79.7 (+2.1), and LLaMA3-8B LoRA 80.8 vs DoRA 85.2 (+4.4)."
+        },
+        {
+          "item_id": "C078",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Matched by comparison against the supplied page 4 text. The quote does not match: the page reads 'r ∈ {4, 8, 32, 128, 512, 2048}', while the quote and claim say 641. The figure caption on the page also lists 512, not 641. The rank value in the claim is not supported by the page."
+        },
+        {
+          "item_id": "C079",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied page 7 text. The quote matches verbatim, and the page states that the minibatch size is set to 128 as in previous experiments."
+        },
+        {
+          "item_id": "C080",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Matched by comparison against the supplied page 7 text. The quote matches verbatim and the 1.0-second step time for big models is stated. The claim's lead-in, 'The paper establishes that this holds for every model size and every task,' overreaches: the passage reports a single timing for big models only and says nothing about every model size or every task."
+        }
+      ]
+    },
+    {
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 20563,
+        "cache_read_input_tokens": 1288,
+        "output_tokens": 3675,
+        "output_tokens_details": {
+          "thinking_tokens": 2097
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 20563,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 3675,
+            "cache_read_input_tokens": 1288,
+            "cache_creation_input_tokens": 20563,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 20563
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "cost_usd_equivalent": 0.00596318,
+      "duration_s": 15.7,
+      "items": [
+        "C081",
+        "C082",
+        "C083",
+        "C084",
+        "C085",
+        "C086",
+        "C087",
+        "C088",
+        "C089",
+        "C090"
+      ],
+      "checks": [
+        {
+          "item_id": "C081",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The full quote appears verbatim on the cited page 6 text (the 'Optimiz- ers' hyphenation is ignored). The claim restates that passage: paged optimizers are critical for 33B/65B QLoRA on 24/48GB GPUs, and no hard measurements are given because paging is rare. Scope and wording match."
+        },
+        {
+          "item_id": "C082",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote ('When initializing from sampled vocabulary, we restrict to the 5,000 most common tokens...') does not appear in the supplied page 7 text, which covers the related-work discussion of prefix tuning, P-tuning, adapters, and domain shift. Without the page containing it, the 5,000-token claim cannot be verified from the supplied text. Could be on another page; a quote check on the page where the initialization details appear is needed."
+        },
+        {
+          "item_id": "C083",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quote appears verbatim on page 8. The text states DeBERTaV3xsmall outperforms MiniLMv2xsmall by 1.2% on MNLI-m and 2.5% on SQuAD v2.0. Table 5 agrees: MNLI-m 88.1 vs 86.9 (+1.2) and SQuAD v2.0 F1 84.8 vs 82.3 (+2.5). The EM for MiniLMv2xsmall is blank in the extracted table, but the claim matches the F1 comparison."
+        },
+        {
+          "item_id": "C084",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote ('a pre-defined set of 80 multi-turn questions') matches page 8 verbatim, but the claim says 102 multi-turn questions. The page text contradicts the claim's number. The claim is not supported as stated."
+        },
+        {
+          "item_id": "C085",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quote appears verbatim on page 7 and the claim restates it, including the 0.3/0.6/1.2 million budget levels. The page's Table 1 and implementation details are consistent with the budgets."
+        },
+        {
+          "item_id": "C086",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The page 2 text says 'training a more compute-optimal 70B model, called Chinchilla, on 1.4 trillion tokens.' The quote and claim both say 2.4 trillion tokens, so the quoted wording is not on the page and the number in the claim is contradicted by the page text."
+        },
+        {
+          "item_id": "C087",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quote appears verbatim on page 18. The hedged claim ('may provide a useful framework') matches the hedged source sentence, so the scope is preserved."
+        },
+        {
+          "item_id": "C088",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote matches page 5: ViT-L/16 pre-trained on JFT-300M outperforms BiT-L on all tasks with substantially less compute. The claim adds that the paper 'proves this result generalizes universally beyond its experiments.' The page only reports results on the evaluated tasks and does not show a proof or universal generalization, so the claim overstates the scope."
+        },
+        {
+          "item_id": "C089",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "The quote appears on page 8 (with 'ac- curacy' hyphenation ignored) and the claim is identical. The page states that larger models give strict accuracy improvements across four datasets, including MRPC with 3,600 training examples. Table 6 is not included on this page, but the claim restates the paper's own statement."
+        },
+        {
+          "item_id": "C090",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "The quote ('This suggests that the transition from span corruption to a language modeling objective is not a trivial change...') does not appear in the supplied page 4 text. That page covers LM adaptation motivation, results setup, and the Closing the Gap baselines. The 10% of pre-training steps claim cannot be verified from this page."
+        }
+      ]
+    },
+    {
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 19610,
+        "cache_read_input_tokens": 1288,
+        "output_tokens": 6618,
+        "output_tokens_details": {
+          "thinking_tokens": 5340
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 19610,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 6618,
+            "cache_read_input_tokens": 1288,
+            "cache_creation_input_tokens": 19610,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 19610
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "cost_usd_equivalent": 0.00724408,
+      "duration_s": 27.1,
+      "items": [
+        "C091",
+        "C092",
+        "C093",
+        "C094",
+        "C095",
+        "C096",
+        "C097",
+        "C098",
+        "C099",
+        "C100"
+      ],
+      "checks": [
+        {
+          "item_id": "C091",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied page 2 text (no verify_quote run). The quote appears verbatim after joining 'transduc- tion'. The page states the sentence as the paper's own claim. It does not show what the cited works [2, 19] say, so the attribution is not independently verified."
+        },
+        {
+          "item_id": "C092",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Matched by comparison against the supplied page 4 text. The quote matches with '(§7.2)'. The claim cites '(§8.2)', which does not match the page. The claim's section number is wrong."
+        },
+        {
+          "item_id": "C093",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied page 3 text. The quote appears verbatim, and the claim restates it with the same scope."
+        },
+        {
+          "item_id": "C094",
+          "quote_on_cited_page": false,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Matched by comparison against the supplied page 6 text. The page reads 'adapter size 64 on MNLI and CoLA', not 81. Neither the quote nor the claim's adapter size appears on the page."
+        },
+        {
+          "item_id": "C095",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied page 2 text. The quote matches after normalizing the 'fi' ligature. The page supports the 7% training-steps figure and the claim of exceeding accuracy by a substantial margin."
+        },
+        {
+          "item_id": "C096",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Matched by comparison against the supplied page 7 text. The quote appears verbatim. The claim overgeneralizes to 'every model size and every task'. The page reports this only for DeBERTaV3small and DeBERTaV3xsmall on MNLI-matched and SQuAD v2.0."
+        },
+        {
+          "item_id": "C097",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied page 2 text. The quote appears verbatim, and the claim is identical to it."
+        },
+        {
+          "item_id": "C098",
+          "quote_on_cited_page": false,
+          "claim_supported": true,
+          "verdict": "invalid",
+          "reason": "Matched by comparison against the supplied page 7 text. The phrase 'Particularly, compared with previous best numbers, there are big jumps...' does not appear on the page. The numbers are supported by Table 3: CoLA 75.3 vs 70.5 (+4.8) and RTE 92.7 vs 88.3 (+4.4) against the best previous rows. The quote-level check fails, so the item is invalid."
+        },
+        {
+          "item_id": "C099",
+          "quote_on_cited_page": true,
+          "claim_supported": true,
+          "verdict": "valid",
+          "reason": "Matched by comparison against the supplied page 3 text. The quote appears verbatim, including the reference to definition 3.1, and the claim is identical to it."
+        },
+        {
+          "item_id": "C100",
+          "quote_on_cited_page": true,
+          "claim_supported": false,
+          "verdict": "invalid",
+          "reason": "Matched by comparison against the supplied page 7 text. The quote matches with 'Prefix (500)'. The claim says 'Prefix (626)', which does not appear on the page. The claim's number does not match the page, so it is not supported as stated."
+        }
+      ]
+    }
+  ]
+}

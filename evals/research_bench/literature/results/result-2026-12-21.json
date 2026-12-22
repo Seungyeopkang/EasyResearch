@@ -1,0 +1,214 @@
+{
+  "benchmark": "B3 literature recall",
+  "date": "2026-12-21",
+  "k": 20,
+  "surveys": [
+    {
+      "survey": "Efficient Transformers: A Survey",
+      "references": 99,
+      "baseline_topic_search": {
+        "selected": 20,
+        "precision_at_20": 0.4,
+        "core_recall_at_20": 0.0
+      },
+      "queries": [
+        "efficient transformer self-attention linear complexity",
+        "sparse attention long sequence transformer",
+        "low-rank approximation self-attention transformer",
+        "kernel linear attention transformer random features",
+        "recurrent memory transformer long sequence attention"
+      ],
+      "candidates": 104,
+      "candidate_pool": {
+        "selected": 20,
+        "precision_at_20": 0.3,
+        "core_recall_at_20": 0.0,
+        "pool_core_recall": 0.0
+      },
+      "agent": {
+        "selected": 20,
+        "precision_at_20": 0.6,
+        "core_recall_at_20": 0.0
+      },
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "cost_usd_equivalent": 0.0027
+    },
+    {
+      "survey": "Retrieval-Augmented Generation for Large Language Models: A Survey",
+      "references": 163,
+      "baseline_topic_search": {
+        "selected": 20,
+        "precision_at_20": 0.15,
+        "core_recall_at_20": 0.0
+      },
+      "queries": [
+        "retrieval-augmented generation",
+        "dense passage retrieval open-domain question answering",
+        "retrieval-augmented language model knowledge-intensive tasks",
+        "retriever design for generative question answering",
+        "evaluation of retrieval-augmented generation faithfulness"
+      ],
+      "candidates": 110,
+      "candidate_pool": {
+        "selected": 20,
+        "precision_at_20": 0.3,
+        "core_recall_at_20": 0.05,
+        "pool_core_recall": 0.1
+      },
+      "agent": {
+        "selected": 20,
+        "precision_at_20": 0.5,
+        "core_recall_at_20": 0.1
+      },
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "cost_usd_equivalent": 0.0027
+    },
+    {
+      "survey": "Knowledge Distillation: A Survey",
+      "references": 351,
+      "baseline_topic_search": {
+        "selected": 20,
+        "precision_at_20": 0.1,
+        "core_recall_at_20": 0.0
+      },
+      "queries": [
+        "knowledge distillation neural network",
+        "model compression student teacher network",
+        "distilling knowledge in a neural network soft targets",
+        "FitNets hints intermediate representations student",
+        "feature-based knowledge distillation intermediate layers"
+      ],
+      "candidates": 116,
+      "candidate_pool": {
+        "selected": 20,
+        "precision_at_20": 0.35,
+        "core_recall_at_20": 0.0,
+        "pool_core_recall": 0.05
+      },
+      "agent": {
+        "selected": 20,
+        "precision_at_20": 0.9,
+        "core_recall_at_20": 0.05
+      },
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "cost_usd_equivalent": 0.0026
+    },
+    {
+      "survey": "A Survey on Vision Transformer",
+      "references": 309,
+      "baseline_topic_search": {
+        "selected": 20,
+        "precision_at_20": 0.25,
+        "core_recall_at_20": 0.0
+      },
+      "queries": [
+        "vision transformer image classification",
+        "transformer object detection end-to-end",
+        "self-attention image recognition",
+        "transformer semantic segmentation vision",
+        "transformers for computer vision survey"
+      ],
+      "candidates": 124,
+      "candidate_pool": {
+        "selected": 20,
+        "precision_at_20": 0.05,
+        "core_recall_at_20": 0.0,
+        "pool_core_recall": 0.05
+      },
+      "agent": {
+        "selected": 20,
+        "precision_at_20": 0.5,
+        "core_recall_at_20": 0.05
+      },
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "cost_usd_equivalent": 0.0029
+    },
+    {
+      "survey": "Parameter-Efficient Fine-Tuning for Large Models: A Comprehensive Survey",
+      "references": 251,
+      "baseline_topic_search": {
+        "selected": 20,
+        "precision_at_20": 0.3,
+        "core_recall_at_20": 0.0
+      },
+      "queries": [
+        "parameter-efficient fine-tuning of pretrained language models",
+        "adapter modules for transfer learning in pretrained transformers",
+        "low-rank adaptation of large language models",
+        "prompt tuning soft prompts with frozen language model",
+        "sparse fine-tuning updating small subset of pretrained model parameters"
+      ],
+      "candidates": 115,
+      "candidate_pool": {
+        "selected": 20,
+        "precision_at_20": 0.35,
+        "core_recall_at_20": 0.0,
+        "pool_core_recall": 0.1
+      },
+      "agent": {
+        "selected": 20,
+        "precision_at_20": 0.6,
+        "core_recall_at_20": 0.1
+      },
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "cost_usd_equivalent": 0.0031
+    },
+    {
+      "survey": "A Survey on Evaluation of Large Language Models",
+      "references": 259,
+      "baseline_topic_search": {
+        "selected": 20,
+        "precision_at_20": 0.25,
+        "core_recall_at_20": 0.05
+      },
+      "queries": [
+        "large language model evaluation benchmark",
+        "holistic evaluation of language models",
+        "robustness evaluation of large language models adversarial",
+        "bias and fairness evaluation of large language models",
+        "safety evaluation red teaming large language models"
+      ],
+      "candidates": 118,
+      "candidate_pool": {
+        "selected": 20,
+        "precision_at_20": 0.1,
+        "core_recall_at_20": 0.0,
+        "pool_core_recall": 0.0
+      },
+      "agent": {
+        "selected": 20,
+        "precision_at_20": 0.25,
+        "core_recall_at_20": 0.0
+      },
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "cost_usd_equivalent": 0.0029
+    }
+  ],
+  "claude": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "pro"
+    },
+    "cli_version": "2.1.319 (Claude Code)"
+  },
+  "mean": {
+    "baseline_precision_at_20": 0.2417,
+    "baseline_core_recall_at_20": 0.0083,
+    "agent_precision_at_20": 0.5583,
+    "agent_core_recall_at_20": 0.05
+  }
+}
