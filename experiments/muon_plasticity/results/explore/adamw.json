@@ -1,0 +1,73 @@
+{
+ "width": 256,
+ "depth": 3,
+ "aux_lr": 0.001,
+ "batch": 128,
+ "tasks": 200,
+ "examples": 1280,
+ "epochs": 40,
+ "task": "random_label",
+ "opt": "adamw",
+ "replicas": [
+  {
+   "seed": 2000,
+   "lr": 0.00042,
+   "wd": 7.142857142857142,
+   "shrink": 0.003,
+   "fresh": false
+  },
+  {
+   "seed": 2000,
+   "lr": 0.00042,
+   "wd": 7.142857142857142,
+   "shrink": 0.003,
+   "fresh": true
+  },
+  {
+   "seed": 2001,
+   "lr": 0.00042,
+   "wd": 7.142857142857142,
+   "shrink": 0.003,
+   "fresh": false
+  },
+  {
+   "seed": 2001,
+   "lr": 0.00042,
+   "wd": 7.142857142857142,
+   "shrink": 0.003,
+   "fresh": true
+  },
+  {
+   "seed": 2002,
+   "lr": 0.00042,
+   "wd": 7.142857142857142,
+   "shrink": 0.003,
+   "fresh": false
+  },
+  {
+   "seed": 2002,
+   "lr": 0.00042,
+   "wd": 7.142857142857142,
+   "shrink": 0.003,
+   "fresh": true
+  },
+  {
+   "seed": 2003,
+   "lr": 0.00042,
+   "wd": 7.142857142857142,
+   "shrink": 0.003,
+   "fresh": false
+  },
+  {
+   "seed": 2003,
+   "lr": 0.00042,
+   "wd": 7.142857142857142,
+   "shrink": 0.003,
+   "fresh": true
+  }
+ ],
+ "seconds": 149.7,
+ "torch": "2.7.1+cu118",
+ "gpu": "NVIDIA GeForce RTX 4060",
+ "peak_mb": 1172
+}

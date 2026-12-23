@@ -1,0 +1,241 @@
+{
+ "width": 256,
+ "depth": 3,
+ "aux_lr": 0.001,
+ "batch": 128,
+ "tasks": 200,
+ "examples": 1280,
+ "epochs": 40,
+ "task": "random_label",
+ "opt": "muon",
+ "replicas": [
+  {
+   "seed": 2000,
+   "lr": 0.03,
+   "wd": 0.0,
+   "shrink": 0.0,
+   "fresh": false
+  },
+  {
+   "seed": 2000,
+   "lr": 0.03,
+   "wd": 0.0,
+   "shrink": 0.0,
+   "fresh": true
+  },
+  {
+   "seed": 2001,
+   "lr": 0.03,
+   "wd": 0.0,
+   "shrink": 0.0,
+   "fresh": false
+  },
+  {
+   "seed": 2001,
+   "lr": 0.03,
+   "wd": 0.0,
+   "shrink": 0.0,
+   "fresh": true
+  },
+  {
+   "seed": 2002,
+   "lr": 0.03,
+   "wd": 0.0,
+   "shrink": 0.0,
+   "fresh": false
+  },
+  {
+   "seed": 2002,
+   "lr": 0.03,
+   "wd": 0.0,
+   "shrink": 0.0,
+   "fresh": true
+  },
+  {
+   "seed": 2003,
+   "lr": 0.03,
+   "wd": 0.0,
+   "shrink": 0.0,
+   "fresh": false
+  },
+  {
+   "seed": 2003,
+   "lr": 0.03,
+   "wd": 0.0,
+   "shrink": 0.0,
+   "fresh": true
+  },
+  {
+   "seed": 2000,
+   "lr": 0.03,
+   "wd": 0.0033333333333333335,
+   "shrink": 0.0001,
+   "fresh": false
+  },
+  {
+   "seed": 2000,
+   "lr": 0.03,
+   "wd": 0.0033333333333333335,
+   "shrink": 0.0001,
+   "fresh": true
+  },
+  {
+   "seed": 2001,
+   "lr": 0.03,
+   "wd": 0.0033333333333333335,
+   "shrink": 0.0001,
+   "fresh": false
+  },
+  {
+   "seed": 2001,
+   "lr": 0.03,
+   "wd": 0.0033333333333333335,
+   "shrink": 0.0001,
+   "fresh": true
+  },
+  {
+   "seed": 2002,
+   "lr": 0.03,
+   "wd": 0.0033333333333333335,
+   "shrink": 0.0001,
+   "fresh": false
+  },
+  {
+   "seed": 2002,
+   "lr": 0.03,
+   "wd": 0.0033333333333333335,
+   "shrink": 0.0001,
+   "fresh": true
+  },
+  {
+   "seed": 2003,
+   "lr": 0.03,
+   "wd": 0.0033333333333333335,
+   "shrink": 0.0001,
+   "fresh": false
+  },
+  {
+   "seed": 2003,
+   "lr": 0.03,
+   "wd": 0.0033333333333333335,
+   "shrink": 0.0001,
+   "fresh": true
+  },
+  {
+   "seed": 2000,
+   "lr": 0.03,
+   "wd": 0.03333333333333333,
+   "shrink": 0.001,
+   "fresh": false
+  },
+  {
+   "seed": 2000,
+   "lr": 0.03,
+   "wd": 0.03333333333333333,
+   "shrink": 0.001,
+   "fresh": true
+  },
+  {
+   "seed": 2001,
+   "lr": 0.03,
+   "wd": 0.03333333333333333,
+   "shrink": 0.001,
+   "fresh": false
+  },
+  {
+   "seed": 2001,
+   "lr": 0.03,
+   "wd": 0.03333333333333333,
+   "shrink": 0.001,
+   "fresh": true
+  },
+  {
+   "seed": 2002,
+   "lr": 0.03,
+   "wd": 0.03333333333333333,
+   "shrink": 0.001,
+   "fresh": false
+  },
+  {
+   "seed": 2002,
+   "lr": 0.03,
+   "wd": 0.03333333333333333,
+   "shrink": 0.001,
+   "fresh": true
+  },
+  {
+   "seed": 2003,
+   "lr": 0.03,
+   "wd": 0.03333333333333333,
+   "shrink": 0.001,
+   "fresh": false
+  },
+  {
+   "seed": 2003,
+   "lr": 0.03,
+   "wd": 0.03333333333333333,
+   "shrink": 0.001,
+   "fresh": true
+  },
+  {
+   "seed": 2000,
+   "lr": 0.03,
+   "wd": 0.1,
+   "shrink": 0.003,
+   "fresh": false
+  },
+  {
+   "seed": 2000,
+   "lr": 0.03,
+   "wd": 0.1,
+   "shrink": 0.003,
+   "fresh": true
+  },
+  {
+   "seed": 2001,
+   "lr": 0.03,
+   "wd": 0.1,
+   "shrink": 0.003,
+   "fresh": false
+  },
+  {
+   "seed": 2001,
+   "lr": 0.03,
+   "wd": 0.1,
+   "shrink": 0.003,
+   "fresh": true
+  },
+  {
+   "seed": 2002,
+   "lr": 0.03,
+   "wd": 0.1,
+   "shrink": 0.003,
+   "fresh": false
+  },
+  {
+   "seed": 2002,
+   "lr": 0.03,
+   "wd": 0.1,
+   "shrink": 0.003,
+   "fresh": true
+  },
+  {
+   "seed": 2003,
+   "lr": 0.03,
+   "wd": 0.1,
+   "shrink": 0.003,
+   "fresh": false
+  },
+  {
+   "seed": 2003,
+   "lr": 0.03,
+   "wd": 0.1,
+   "shrink": 0.003,
+   "fresh": true
+  }
+ ],
+ "seconds": 2117.7,
+ "torch": "2.7.1+cu118",
+ "gpu": "NVIDIA GeForce RTX 4060",
+ "peak_mb": 1172
+}

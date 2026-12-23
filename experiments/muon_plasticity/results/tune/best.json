@@ -1,0 +1,38 @@
+{
+ "random_label/adamw": {
+  "lr": 0.0003,
+  "shrink": 0.0001,
+  "score": 0.7383072972297668,
+  "lr_no_decay": 0.0001
+ },
+ "random_label/muon": {
+  "lr": 0.03,
+  "shrink": 0.001,
+  "score": 0.9326999187469482,
+  "lr_no_decay": 0.01
+ },
+ "random_label/normsgd": {
+  "lr": 0.003,
+  "shrink": 1e-05,
+  "score": 0.7369771599769592,
+  "lr_no_decay": 0.003
+ },
+ "permuted/adamw": {
+  "lr": 0.001,
+  "shrink": 0.001,
+  "score": 0.4159435033798218,
+  "lr_no_decay": 0.001
+ },
+ "permuted/muon": {
+  "lr": 0.01,
+  "shrink": 0.001,
+  "score": 0.46160048246383667,
+  "lr_no_decay": 0.01
+ },
+ "permuted/normsgd": {
+  "lr": 0.003,
+  "shrink": 0.001,
+  "score": 0.41136449575424194,
+  "lr_no_decay": 0.003
+ }
+}

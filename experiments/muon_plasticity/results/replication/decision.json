@@ -1,0 +1,328 @@
+{
+ "notes": {
+  "epochs_to_90_slowdown": {
+   "adamw": 10.51,
+   "adamw99": 15.18,
+   "muon": 37.0,
+   "normsgd": 27.9
+  },
+  "possible_ceiling_artifact": true,
+  "head_relearnable": {
+   "adamw": false,
+   "adamw99": false,
+   "muon": false,
+   "normsgd": false
+  }
+ },
+ "verdict": "refuted",
+ "best_adamw_variant": "adamw",
+ "primary": {
+  "mean_pp": -73.95,
+  "ci95": [
+   -75.02,
+   -72.83
+  ],
+  "seeds_favoring_muon": 0,
+  "pass": false
+ },
+ "mechanism": {
+  "mean_pp": -49.32,
+  "ci95": [
+   -50.45,
+   -48.03
+  ],
+  "seeds_favoring_muon": 0,
+  "pass": false
+ },
+ "guard_late_accuracy": false,
+ "arms": {
+  "adamw": {
+   "gap": {
+    "mean": 10.83,
+    "ci95": [
+     9.8,
+     11.88
+    ]
+   },
+   "late": {
+    "mean": 70.84,
+    "ci95": [
+     69.64,
+     72.0
+    ]
+   },
+   "fresh": {
+    "mean": 81.67,
+    "ci95": [
+     81.47,
+     81.85
+    ]
+   },
+   "first": {
+    "mean": 81.43,
+    "ci95": [
+     80.94,
+     81.89
+    ]
+   },
+   "kept_over_fresh_pct": {
+    "mean": 86.73,
+    "ci95": [
+     85.43,
+     88.02
+    ]
+   },
+   "to90_fresh": {
+    "mean": 19.3,
+    "ci95": [
+     19.12,
+     19.49
+    ]
+   },
+   "to90_kept": {
+    "mean": 29.8,
+    "ci95": [
+     27.89,
+     31.81
+    ]
+   },
+   "loss_kept": {
+    "mean": 0.22,
+    "ci95": [
+     0.21,
+     0.25
+    ]
+   },
+   "head_only": {
+    "mean": 11.72,
+    "ci95": [
+     11.66,
+     11.77
+    ]
+   },
+   "diverged": {
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "adamw99": {
+   "gap": {
+    "mean": 26.05,
+    "ci95": [
+     25.53,
+     26.58
+    ]
+   },
+   "late": {
+    "mean": 48.46,
+    "ci95": [
+     48.02,
+     48.94
+    ]
+   },
+   "fresh": {
+    "mean": 74.52,
+    "ci95": [
+     74.28,
+     74.73
+    ]
+   },
+   "first": {
+    "mean": 74.33,
+    "ci95": [
+     73.66,
+     75.0
+    ]
+   },
+   "kept_over_fresh_pct": {
+    "mean": 65.04,
+    "ci95": [
+     64.39,
+     65.72
+    ]
+   },
+   "to90_fresh": {
+    "mean": 25.63,
+    "ci95": [
+     25.44,
+     25.85
+    ]
+   },
+   "to90_kept": {
+    "mean": 40.81,
+    "ci95": [
+     40.68,
+     40.94
+    ]
+   },
+   "loss_kept": {
+    "mean": 0.66,
+    "ci95": [
+     0.64,
+     0.68
+    ]
+   },
+   "head_only": {
+    "mean": 11.88,
+    "ci95": [
+     11.83,
+     11.94
+    ]
+   },
+   "diverged": {
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "muon": {
+   "gap": {
+    "mean": 84.78,
+    "ci95": [
+     84.68,
+     84.88
+    ]
+   },
+   "late": {
+    "mean": 11.0,
+    "ci95": [
+     10.92,
+     11.08
+    ]
+   },
+   "fresh": {
+    "mean": 95.77,
+    "ci95": [
+     95.75,
+     95.8
+    ]
+   },
+   "first": {
+    "mean": 95.77,
+    "ci95": [
+     95.71,
+     95.85
+    ]
+   },
+   "kept_over_fresh_pct": {
+    "mean": 11.48,
+    "ci95": [
+     11.4,
+     11.57
+    ]
+   },
+   "to90_fresh": {
+    "mean": 4.0,
+    "ci95": [
+     4.0,
+     4.0
+    ]
+   },
+   "to90_kept": {
+    "mean": 41.0,
+    "ci95": [
+     41.0,
+     41.0
+    ]
+   },
+   "loss_kept": {
+    "mean": 2.3,
+    "ci95": [
+     2.3,
+     2.3
+    ]
+   },
+   "head_only": {
+    "mean": 11.05,
+    "ci95": [
+     10.97,
+     11.12
+    ]
+   },
+   "diverged": {
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "normsgd": {
+   "gap": {
+    "mean": 35.46,
+    "ci95": [
+     34.35,
+     36.74
+    ]
+   },
+   "late": {
+    "mean": 49.85,
+    "ci95": [
+     48.54,
+     51.0
+    ]
+   },
+   "fresh": {
+    "mean": 85.31,
+    "ci95": [
+     85.22,
+     85.4
+    ]
+   },
+   "first": {
+    "mean": 85.23,
+    "ci95": [
+     84.97,
+     85.49
+    ]
+   },
+   "kept_over_fresh_pct": {
+    "mean": 58.43,
+    "ci95": [
+     56.91,
+     59.76
+    ]
+   },
+   "to90_fresh": {
+    "mean": 13.09,
+    "ci95": [
+     13.04,
+     13.16
+    ]
+   },
+   "to90_kept": {
+    "mean": 41.0,
+    "ci95": [
+     41.0,
+     41.0
+    ]
+   },
+   "loss_kept": {
+    "mean": 1.12,
+    "ci95": [
+     1.09,
+     1.16
+    ]
+   },
+   "head_only": {
+    "mean": 31.09,
+    "ci95": [
+     30.51,
+     31.64
+    ]
+   },
+   "diverged": {
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ]
+   }
+  }
+ }
+}
