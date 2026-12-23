@@ -199,11 +199,13 @@ class ResearchM2LiteratureTests(unittest.TestCase):
         return self.client.post(f"/api/research-approvals/{request_id}/redeem",
                                 json={"owner": OWNER}, headers=OWNER_HEADERS), preview
 
-    def test_related_references_scope_is_approved_and_only_returns_identifiers(self):
-        self.provider_responses.append(json.dumps({
-            "id": "https://openalex.org/W900",
-            "referenced_works": ["https://openalex.org/W901", "https://openalex.org/W902"],
-        }).encode("utf-8"))
+    def test_related_references_return_most_cited_metadata_from_one_previewed_request(self):
+        self.provider_responses.append(json.dumps({"results": [
+            {"id": "https://openalex.org/W901", "display_name": "Foundational work", "publication_year": 2017,
+             "cited_by_count": 9000},
+            {"id": "https://openalex.org/W902", "display_name": "Later work", "publication_year": 2019,
+             "cited_by_count": 40},
+        ]}).encode("utf-8"))
         request_id = self.approval("get_related", {
             "work_id": "W900", "direction": "references", "limit": 2,
         })
@@ -214,12 +216,17 @@ class ResearchM2LiteratureTests(unittest.TestCase):
         data = response.json()["data"]
         self.assertEqual(data["status"], "ok")
         self.assertEqual(data["direction"], "references")
-        self.assertEqual(data["count"], 2)
-        self.assertTrue(all(item["evidence_level"] == "reference_identifier" for item in data["results"]))
-        self.assertEqual(len(self.provider_calls), 1)
+        self.assertEqual([item["id"] for item in data["results"]], ["W901", "W902"])
+        self.assertEqual(data["results"][0]["title"], "Foundational work")
+        self.assertEqual(data["results"][0]["year"], 2017)
+        self.assertTrue(all(item["evidence_level"] == "bibliographic_metadata" for item in data["results"]))
+        self.assertEqual(len(self.provider_calls), 1, "metadata must come from the single previewed request")
         self.assertEqual(self.provider_calls[0]["url"], preview["destination"])
         self.assertFalse(self.provider_calls[0]["allow_redirects"])
-        self.assertEqual(urlparse(self.provider_calls[0]["url"]).path, "/works/W900")
+        url = urlparse(self.provider_calls[0]["url"])
+        self.assertEqual(url.path, "/works")
+        self.assertEqual(parse_qs(url.query)["filter"], ["cited_by:W900"])
+        self.assertEqual(parse_qs(url.query)["sort"], ["cited_by_count:desc"])
 
     def test_related_cited_by_uses_openalex_cites_filter_and_preserves_provenance(self):
         request_id = self.approval("get_related", {

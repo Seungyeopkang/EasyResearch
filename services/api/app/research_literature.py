@@ -71,12 +71,9 @@ def request_preview(action: str, payload: Any) -> dict:
     params = _normalize_request(action, payload)
     if action == "search_literature":
         destination = OPENALEX_WORKS + "?" + urlencode({"search": params["q"], "per-page": params["limit"]})
-    elif params["direction"] == "cited_by":
-        destination = OPENALEX_WORKS + "?" + urlencode({
-            "filter": "cites:" + params["work_id"], "per-page": params["limit"]})
     else:
-        destination = OPENALEX_WORKS + "/{}?{}".format(
-            params["work_id"], urlencode({"select": "id,referenced_works"}))
+        destination = OPENALEX_WORKS + "?" + urlencode(scholarly.related_openalex_query(
+            params["work_id"], params["direction"], params["limit"]))
     return {"destination": destination, "payload": None, "parameters": params}
 
 
@@ -116,15 +113,7 @@ def execute(action: str, normalized_parameters: Any) -> dict:
                     "count": len(results), "results": results}
 
         related = scholarly.related_openalex(params["work_id"], params["direction"], params["limit"])
-        if params["direction"] == "references":
-            results = []
-            for item in related["results"]:
-                identifier = _work_id(item.get("source_id"))
-                if identifier:
-                    results.append({"id": identifier, "source_id": "https://openalex.org/" + identifier,
-                                    "evidence_level": "reference_identifier"})
-        else:
-            results = [_metadata_result(item) for item in related["results"]]
+        results = [_metadata_result(item) for item in related["results"]]
         return {"status": "ok", "provider": "openalex", "work_id": params["work_id"],
                 "direction": params["direction"], "count": len(results), "results": results}
     except scholarly.ScholarlyError as exc:

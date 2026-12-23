@@ -1,0 +1,332 @@
+{
+  "benchmark": "B3 literature recall",
+  "date": "2026-12-23",
+  "k": 20,
+  "surveys": [
+    {
+      "survey": "Efficient Transformers: A Survey",
+      "references": 99,
+      "baseline_topic_search": {
+        "selected": 20,
+        "precision_at_20": 0.4,
+        "core_recall_at_20": 0.0
+      },
+      "seeds": [
+        "W3034573343",
+        "W2940744433",
+        "W3045733172",
+        "W3103682594",
+        "W3166702123"
+      ],
+      "reference_pool": 98,
+      "baseline_chain_rank": {
+        "selected": 20,
+        "precision_at_20": 0.55,
+        "core_recall_at_20": 0.3
+      },
+      "agent_chained": {
+        "selected": 19,
+        "precision_at_20": 0.65,
+        "core_recall_at_20": 0.1
+      },
+      "chain_pool_core_recall": 0.5,
+      "queries": [
+        "efficient transformers survey self-attention",
+        "linear attention kernel feature map transformer linear complexity",
+        "sparse attention long sequence transformer",
+        "low-rank approximation self-attention linear complexity",
+        "recurrent memory transformer long sequences attention"
+      ],
+      "candidates": 111,
+      "candidate_pool": {
+        "selected": 20,
+        "precision_at_20": 0.05,
+        "core_recall_at_20": 0.0,
+        "pool_core_recall": 0.0
+      },
+      "agent": {
+        "selected": 20,
+        "precision_at_20": 0.45,
+        "core_recall_at_20": 0.0
+      },
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "cost_usd_equivalent": 0.0064
+    },
+    {
+      "survey": "Retrieval-Augmented Generation for Large Language Models: A Survey",
+      "references": 163,
+      "baseline_topic_search": {
+        "selected": 20,
+        "precision_at_20": 0.15,
+        "core_recall_at_20": 0.0
+      },
+      "seeds": [
+        "W3098425262",
+        "W3034671305",
+        "W3015883388",
+        "W3039017601",
+        "W4301243929"
+      ],
+      "reference_pool": 78,
+      "baseline_chain_rank": {
+        "selected": 20,
+        "precision_at_20": 0.35,
+        "core_recall_at_20": 0.3
+      },
+      "agent_chained": {
+        "selected": 20,
+        "precision_at_20": 0.45,
+        "core_recall_at_20": 0.25
+      },
+      "chain_pool_core_recall": 0.4,
+      "queries": [
+        "retrieval-augmented generation knowledge-intensive NLP tasks",
+        "retrieval-augmented large language models external documents",
+        "dense passage retrieval open-domain question answering",
+        "retriever reader generation fusion-in-decoder",
+        "evaluation of retrieval-augmented generation benchmark"
+      ],
+      "candidates": 102,
+      "candidate_pool": {
+        "selected": 20,
+        "precision_at_20": 0.45,
+        "core_recall_at_20": 0.05,
+        "pool_core_recall": 0.1
+      },
+      "agent": {
+        "selected": 20,
+        "precision_at_20": 0.65,
+        "core_recall_at_20": 0.1
+      },
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "cost_usd_equivalent": 0.007
+    },
+    {
+      "survey": "Knowledge Distillation: A Survey",
+      "references": 351,
+      "baseline_topic_search": {
+        "selected": 20,
+        "precision_at_20": 0.1,
+        "core_recall_at_20": 0.0
+      },
+      "seeds": [
+        "W1821462560",
+        "W1690739335",
+        "W2783538964",
+        "W3015735225",
+        "W2787752464"
+      ],
+      "reference_pool": 93,
+      "baseline_chain_rank": {
+        "selected": 20,
+        "precision_at_20": 0.35,
+        "core_recall_at_20": 0.2
+      },
+      "agent_chained": {
+        "selected": 20,
+        "precision_at_20": 0.7,
+        "core_recall_at_20": 0.15
+      },
+      "chain_pool_core_recall": 0.55,
+      "queries": [
+        "knowledge distillation neural networks",
+        "model compression student teacher network",
+        "distilling the knowledge in a neural network",
+        "intermediate representation hints feature distillation student network",
+        "teacher-student learning model compression accuracy"
+      ],
+      "candidates": 104,
+      "candidate_pool": {
+        "selected": 20,
+        "precision_at_20": 0.35,
+        "core_recall_at_20": 0.0,
+        "pool_core_recall": 0.05
+      },
+      "agent": {
+        "selected": 20,
+        "precision_at_20": 0.8,
+        "core_recall_at_20": 0.05
+      },
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "cost_usd_equivalent": 0.0076
+    },
+    {
+      "survey": "A Survey on Vision Transformer",
+      "references": 309,
+      "baseline_topic_search": {
+        "selected": 20,
+        "precision_at_20": 0.25,
+        "core_recall_at_20": 0.0
+      },
+      "seeds": [
+        "W3094502228",
+        "W3030520226",
+        "W3138516171",
+        "W3092462694",
+        "W3170544306"
+      ],
+      "reference_pool": 93,
+      "baseline_chain_rank": {
+        "selected": 20,
+        "precision_at_20": 0.55,
+        "core_recall_at_20": 0.35
+      },
+      "agent_chained": {
+        "selected": 20,
+        "precision_at_20": 0.75,
+        "core_recall_at_20": 0.3
+      },
+      "chain_pool_core_recall": 0.75,
+      "queries": [
+        "vision transformer image recognition",
+        "end-to-end object detection with transformers",
+        "self-attention transformer semantic segmentation",
+        "hierarchical vision transformer shifted windows",
+        "transformer backbone dense prediction computer vision"
+      ],
+      "candidates": 111,
+      "candidate_pool": {
+        "selected": 20,
+        "precision_at_20": 0.1,
+        "core_recall_at_20": 0.05,
+        "pool_core_recall": 0.1
+      },
+      "agent": {
+        "selected": 20,
+        "precision_at_20": 0.6,
+        "core_recall_at_20": 0.1
+      },
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "cost_usd_equivalent": 0.007
+    },
+    {
+      "survey": "Parameter-Efficient Fine-Tuning for Large Models: A Comprehensive Survey",
+      "references": 251,
+      "baseline_topic_search": {
+        "selected": 20,
+        "precision_at_20": 0.3,
+        "core_recall_at_20": 0.0
+      },
+      "seeds": [
+        "W3168867926",
+        "W3174770825",
+        "W3152956381",
+        "W3176828726",
+        "W3205270560"
+      ],
+      "reference_pool": 82,
+      "baseline_chain_rank": {
+        "selected": 20,
+        "precision_at_20": 0.3,
+        "core_recall_at_20": 0.15
+      },
+      "agent_chained": {
+        "selected": 20,
+        "precision_at_20": 0.55,
+        "core_recall_at_20": 0.2
+      },
+      "chain_pool_core_recall": 0.2,
+      "queries": [
+        "parameter-efficient fine-tuning",
+        "adapter tuning for pretrained language models",
+        "low-rank adaptation of large language models",
+        "prompt tuning soft prompts frozen pretrained model",
+        "sparse fine-tuning pretrained transformer small subset of parameters"
+      ],
+      "candidates": 120,
+      "candidate_pool": {
+        "selected": 20,
+        "precision_at_20": 0.5,
+        "core_recall_at_20": 0.0,
+        "pool_core_recall": 0.05
+      },
+      "agent": {
+        "selected": 20,
+        "precision_at_20": 0.65,
+        "core_recall_at_20": 0.05
+      },
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "cost_usd_equivalent": 0.0075
+    },
+    {
+      "survey": "A Survey on Evaluation of Large Language Models",
+      "references": 259,
+      "baseline_topic_search": {
+        "selected": 20,
+        "precision_at_20": 0.25,
+        "core_recall_at_20": 0.05
+      },
+      "seeds": [
+        "W4388184238",
+        "W4378189609",
+        "W4405253355",
+        "W4399528455",
+        "W4388718089"
+      ],
+      "reference_pool": 86,
+      "baseline_chain_rank": {
+        "selected": 20,
+        "precision_at_20": 0.45,
+        "core_recall_at_20": 0.4
+      },
+      "agent_chained": {
+        "selected": 20,
+        "precision_at_20": 0.45,
+        "core_recall_at_20": 0.2
+      },
+      "chain_pool_core_recall": 0.7,
+      "queries": [
+        "evaluating large language models benchmarks survey",
+        "holistic evaluation of language models",
+        "large language model robustness bias safety evaluation",
+        "benchmark contamination in large language model evaluation",
+        "LLM-as-a-judge evaluation methods reliability"
+      ],
+      "candidates": 114,
+      "candidate_pool": {
+        "selected": 20,
+        "precision_at_20": 0.05,
+        "core_recall_at_20": 0.0,
+        "pool_core_recall": 0.05
+      },
+      "agent": {
+        "selected": 20,
+        "precision_at_20": 0.25,
+        "core_recall_at_20": 0.05
+      },
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "cost_usd_equivalent": 0.0064
+    }
+  ],
+  "claude": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "pro"
+    },
+    "cli_version": "2.1.319 (Claude Code)"
+  },
+  "mean": {
+    "baseline_precision_at_20": 0.2417,
+    "baseline_core_recall_at_20": 0.0083,
+    "agent_precision_at_20": 0.5667,
+    "agent_core_recall_at_20": 0.0583,
+    "chain_rank_precision_at_20": 0.425,
+    "chain_rank_core_recall_at_20": 0.2833,
+    "agent_chained_precision_at_20": 0.5917,
+    "agent_chained_core_recall_at_20": 0.2
+  }
+}

@@ -318,12 +318,19 @@ def _openalex_work_record(record):
             "pdf_url": location.get("pdf_url"), "source_record": record}
 
 
+def related_openalex_query(work_id, direction, limit):
+    """OpenAlex query parameters for one citation direction; shared by preview and execution."""
+    if direction == "references":
+        return {"filter": "cited_by:" + work_id, "sort": "cited_by_count:desc", "per-page": limit}
+    return {"filter": "cites:" + work_id, "per-page": limit}
+
+
 def related_openalex(work_id, direction="references", limit=10, api_key=None):
     """Read one direction of OpenAlex citation relations using the shared cache and budget.
 
-    ``references`` returns the selected work's cited work identifiers only. This
-    uses one request and does not imply that those works' metadata was retrieved.
-    ``cited_by`` returns bibliographic metadata for works citing the selected work.
+    One request, whose URL is exactly the previewed destination, returns bibliographic
+    metadata. ``references`` lists works the selected work cites, most-cited first, so a
+    reader can follow the foundations of a field; ``cited_by`` lists works citing it.
     """
     work_id = normalize_openalex_work_id(work_id)
     if direction not in {"references", "cited_by"}:
@@ -332,43 +339,18 @@ def related_openalex(work_id, direction="references", limit=10, api_key=None):
         raise ValueError("limit must be an integer from 1 to 25")
     if api_key is None:
         api_key = openalex_key()
-    key = ("related", work_id, direction, limit)
+    key = ("related-v2", work_id, direction, limit)
     cached = _cache_get(key)
     if cached is not None:
         return cached
     headers = {"Authorization": "Bearer " + api_key} if api_key else None
-    if direction == "references":
-        url = "https://api.openalex.org/works/{}?{}".format(
-            work_id, urlencode({"select": "id,referenced_works"}))
-        record = _json("openalex", _get("openalex", url, headers, allow_redirects=False))
-        references = record.get("referenced_works")
-        if not isinstance(references, list):
-            raise ScholarlyError("openalex", "invalid_response", "The service returned an invalid reference list.")
-        results = []
-        seen = set()
-        for value in references:
-            try:
-                reference_id = normalize_openalex_work_id(value) if isinstance(value, str) else None
-            except ValueError:
-                reference_id = None
-            if not reference_id:
-                raise ScholarlyError("openalex", "invalid_response", "The service returned an invalid reference identifier.")
-            if reference_id not in seen:
-                seen.add(reference_id)
-                results.append({"source": "openalex", "source_id": "https://openalex.org/" + reference_id,
-                                "evidence_level": "reference_identifier"})
-                if len(results) >= limit:
-                    break
-        result = {"work_id": work_id, "direction": direction, "results": results}
-    else:
-        url = "https://api.openalex.org/works?" + urlencode({
-            "filter": "cites:" + work_id, "per-page": limit})
-        payload = _json("openalex", _get("openalex", url, headers, allow_redirects=False))
-        records = payload.get("results")
-        if not isinstance(records, list):
-            raise ScholarlyError("openalex", "invalid_response", "The service returned an invalid results list.")
-        result = {"work_id": work_id, "direction": direction,
-                  "results": [_openalex_work_record(record) for record in records[:limit]]}
+    url = "https://api.openalex.org/works?" + urlencode(related_openalex_query(work_id, direction, limit))
+    payload = _json("openalex", _get("openalex", url, headers, allow_redirects=False))
+    records = payload.get("results")
+    if not isinstance(records, list):
+        raise ScholarlyError("openalex", "invalid_response", "The service returned an invalid results list.")
+    result = {"work_id": work_id, "direction": direction,
+              "results": [_openalex_work_record(record) for record in records[:limit]]}
     _cache_put(key, result)
     return result
 

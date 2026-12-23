@@ -17,6 +17,7 @@ DPI = 160
 
 TEAL, GRAY, CORAL = "#0f766e", "#9ca3af", "#fbe3de"
 TEAL_LIGHT = "#99d1c9"
+TEAL_MID = "#5eada4"
 INK, MUTED, GRID = "#111827", "#6b7280", "#e5e7eb"
 
 installed = {f.name for f in font_manager.fontManager.ttflist}
@@ -55,8 +56,15 @@ STAGES = [("planning", "계획"), ("literature_search", "문헌 검색"), ("clos
           ("hypothesis", "가설"), ("verification", "검증")]
 
 
-# B2 was re-measured on 2026-12-23 after the verifier's C7 severity rule was added.
-DATES = {"verifier": "2026-12-23"}
+# Re-measured on 2026-12-23: B2 after the verifier's C7 severity rule was added,
+# B3 after backward citation chaining was added to literature search.
+DATES = {"verifier": "2026-12-23", "literature": "2026-12-23"}
+
+# B3 arms: (result key, prefix in "mean", color, legend label).
+LIT_ARMS = [("baseline_topic_search", "baseline", GRAY, "주제어 검색"),
+            ("agent", "agent", TEAL_MID, "에이전트 (키워드)"),
+            ("agent_chained", "agent_chained", TEAL, "에이전트 + 인용 연쇄")]
+LIT_METRICS = [("precision_at_20", "precision@20"), ("core_recall_at_20", "핵심 회수율")]
 
 
 def load(name):
@@ -148,22 +156,44 @@ def verifier_bars(ax, data):
     ax.spines["left"].set_visible(False)
 
 
-def literature_bars(ax, data, compact=False):
+def three_arms(ax, labels, series, size):
+    """series: one list of percentages per LIT_ARMS entry, aligned with labels."""
+    xs = range(len(labels))
+    for offset, values, (_, _, color, name) in zip((-0.28, 0, 0.28), series, LIT_ARMS):
+        ax.bar([x + offset for x in xs], values, 0.27, color=color, label=name)
+        for x, v in zip(xs, values):
+            ax.text(x + offset, v + 1.5, f"{v:.0f}", ha="center", va="bottom", fontsize=size)
+    ax.set_xticks(list(xs), labels)
+
+
+def literature_means(data, metric):
+    return [100 * data["mean"][f"{prefix}_{metric}"] for _, prefix, _, _ in LIT_ARMS]
+
+
+def literature_summary(data):
+    return " · ".join(
+        f"{name} " + " → ".join(f"{v:.0f}%" for v in literature_means(data, metric))
+        for metric, name in LIT_METRICS)
+
+
+def literature_overview(ax, data):
+    means = [literature_means(data, metric) for metric, _ in LIT_METRICS]
+    three_arms(ax, [name for _, name in LIT_METRICS], list(zip(*means)), 10.5)
+    pct_axis(ax)
+    ax.legend(loc="upper right", ncols=3, fontsize=9, handlelength=1.0,
+              borderaxespad=0.0, columnspacing=0.8, handletextpad=0.5)
+
+
+def literature_surveys(ax, data, metric):
     rows = data["surveys"]
-    b = [100 * r["baseline_topic_search"]["precision_at_20"] for r in rows]
-    a = [100 * r["agent"]["precision_at_20"] for r in rows]
-    mb = 100 * data["mean"]["baseline_precision_at_20"]
-    ma = 100 * data["mean"]["agent_precision_at_20"]
     labels = [SURVEYS[r["survey"]] for r in rows] + ["평균"]
-    b, a = b + [mb], a + [ma]
-    if compact:
-        labels = ["효율\nTF", "RAG", "지식\n증류", "비전\nTF", "효율\n튜닝", "LLM\n평가", "평균"]
-    size = 9 if compact else 10.5
-    grouped(ax, labels, b, a, [f"{v:.0f}" for v in b], [f"{v:.0f}" for v in a],
-            ("주제어 검색", "에이전트"), size)
+    series = [[100 * r[key][metric] for r in rows] + [mean]
+              for (key, _, _, _), mean in zip(LIT_ARMS, literature_means(data, metric))]
+    three_arms(ax, labels, series, 8.5)
+    pct_axis(ax, top=108)
     ax.axvline(len(rows) - 0.5, color="#d1d5db", linewidth=1, linestyle=(0, (4, 3)))
-    ax.tick_params(axis="x", labelsize=9.5 if compact else 10.5)
-    legend(ax)
+    ax.set_xlim(-0.55, len(rows) + 0.55)
+    ax.tick_params(axis="x", labelsize=9)
 
 
 def worker_bars(ax, data):
@@ -205,15 +235,13 @@ def main():
     b1, b2, b3, b4 = (load(n) for n in ("citation", "verifier", "literature", "e2e"))
     s1, s2, s4 = b1["agent_score"], b2["summary"], b4["summary"]
     base1 = b1["baseline_string_match"]
-    mb = 100 * b3["mean"]["baseline_precision_at_20"]
-    ma = 100 * b3["mean"]["agent_precision_at_20"]
     reached = s4["furthest_stage_counts"].get("verification", 0)
     resumes = s4["mean_human_resumes"]
     openalex = sum(r["openalex_requests"] for r in b4["runs"])
     verifier_calls = s4["worker_calls"].get("verifier", 0)
 
     fig = figure(1600, 1240, "연구 에이전트 벤치마크 B1–B4",
-                 f"{b1['date']} 실행 (B2는 {b2['date']} 재측정) · 청록 = 에이전트, 회색 = 비교 기준선, 산호색 = 놓친 결함",
+                 f"{b1['date']} 실행 (B2·B3는 {b2['date']} 재측정) · 청록 = 에이전트, 회색 = 비교 기준선, 산호색 = 놓친 결함",
                  head_in=0.95)
     axes = fig.subplots(2, 2)
     citation_scores(axes[0, 0], b1)
@@ -223,9 +251,9 @@ def main():
     verifier_bars(axes[0, 1], b2)
     panel_title(axes[0, 1], "B2 · 검증자 결함 탐지",
                 f"쌍 비교에서 대상 기준이 나빠진 비율 · 전체 {100 * s2['paired_target_detection_rate']:.0f}%")
-    literature_bars(axes[1, 0], b3, compact=True)
-    panel_title(axes[1, 0], "B3 · 문헌 검색 precision@20 (%)",
-                f"서베이 6편의 참고문헌 기준 · 평균 {mb:.0f}% → {ma:.0f}%")
+    literature_overview(axes[1, 0], b3)
+    panel_title(axes[1, 0], f"B3 · 문헌 검색 (서베이 {len(b3['surveys'])}편 평균)",
+                literature_summary(b3))
     worker_bars(axes[1, 1], b4)
     panel_title(axes[1, 1], "B4 · 종단 실행의 작업자 호출",
                 f"{s4['topics']}개 주제 중 {reached}개가 검증 단계 도달 · 주제당 사람 재개 {resumes:.0f}회")
@@ -253,11 +281,17 @@ def main():
                   f"(원본 카드 통과율 {100 * s2['base_pass_rate']:.0f}%)", labelpad=10)
     save(fig, "bench-verifier.png")
 
-    fig = figure(1200, 720, "B3 · 문헌 검색: 주제어 검색 vs 에이전트",
-                 f"상위 {b3['k']}편 중 해당 서베이가 인용한 논문의 비율 (precision@20, 단위 %)",
-                 head_in=0.95)
-    ax = fig.subplots()
-    literature_bars(ax, b3)
+    fig = figure(1800, 860, "B3 · 문헌 검색: 인용 연쇄 탐색 추가", literature_summary(b3),
+                 head_in=1.15)
+    left, right = fig.subplots(1, 2)
+    literature_surveys(left, b3, "precision_at_20")
+    panel_title(left, "(a) precision@20 (%)", "상위 20편 중 해당 서베이가 인용한 논문의 비율")
+    literature_surveys(right, b3, "core_recall_at_20")
+    panel_title(right, "(b) 핵심 논문 회수율 (%)",
+                "서베이 참고문헌 중 피인용 상위 20편을 상위 20편 안에 찾은 비율")
+    handles, names = left.get_legend_handles_labels()
+    fig.legend(handles, names, loc="upper left", bbox_to_anchor=(0.012, 1 - 0.74 / (860 / DPI)),
+               ncols=3, fontsize=10.5, handlelength=1.0, columnspacing=1.4)
     save(fig, "bench-literature.png")
 
     fig = figure(1200, 720, "B4 · 여러 주제 종단 실행",
