@@ -21,14 +21,21 @@ TTL_SECONDS = 900
 MAX_REQUESTS = 64
 MAX_PAYLOAD_BYTES = 256 * 1024
 # Created already approved: a public arXiv import sends only the validated
-# identifier to arxiv.org and adds a PDF to the local library. It still runs
-# once, only for the session that requested it.
-AUTO_APPROVED_ACTIONS = frozenset({"import_public_arxiv"})
-# Claude exports that skip review: the cycle checkpoint the lead itself wrote,
+# identifier to arxiv.org and adds a PDF to the local library; an OpenAlex
+# search or citation lookup sends only the normalized query or work ID shown
+# in the preview. Each still runs once, only for the session that requested
+# it, against exactly the previewed destination, and stays listed in the app.
+AUTO_APPROVED_ACTIONS = frozenset({"import_public_arxiv", "search_literature", "get_related"})
+# Claude exports that skip review: research-cycle records the lead itself
+# wrote (checkpoints, lessons, failures, plans, gate policy, run results),
 # and reads of papers that came from public arXiv (scoped by paper_id and
-# checked against the library). Private PDFs, notes and every other read stay
-# approval_required.
-AUTO_EXPORT_CYCLE_TOOLS = frozenset({"research_cycle_get", "research_workflow_get"})
+# checked against the library). Private PDFs, notes, project context and
+# every other library read stay approval_required.
+AUTO_EXPORT_CYCLE_TOOLS = frozenset({
+    "research_cycle_list", "research_cycle_get", "research_workflow_get",
+    "failure_ledger_read", "lessons_read", "gate_policy_get", "experiment_plan_get",
+    "research_experiment_runs_get", "research_verification_preview",
+})
 AUTO_EXPORT_PUBLIC_PAPER_TOOLS = frozenset({
     "get_page_text", "read_paper_pages", "get_paper_profile", "verify_quote",
 })
@@ -259,6 +266,10 @@ def decide_transfer(request_id: str, body: DecisionIn):
     with _lock:
         _expire(time.time())
         item = _find(request_id)
+        if (item.status == "approved" and body.decision == "approve"
+                and secrets.compare_digest(body.hash, item.digest)):
+            # Approving an auto-approved request again changes nothing.
+            return _receipt(item)
         if item.status != "approval_required" or not secrets.compare_digest(body.hash, item.digest):
             raise HTTPException(409, "요청이 바뀌었거나 더 이상 결정할 수 없습니다. 새로고침하세요.")
         item.status = "approved" if body.decision == "approve" else "denied"

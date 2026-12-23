@@ -259,6 +259,20 @@ class ProjectMcpTransportTests(unittest.TestCase):
         self.assertEqual(body["payload"], {"q": "synthetic query", "limit": 4})
         self.assertNotIn("synthetic query", json.dumps(result))
 
+    def test_auto_approved_public_lookup_runs_at_once_and_keeps_the_search_proof_id(self) -> None:
+        with fake_project_api(approval_status="approved") as api:
+            with mock.patch.dict(os.environ, project_environment(api)):
+                result = self.call_in_project_mode(server.get_related, "W123", "references", 25)
+        self.assertEqual(result["status"], "approved")
+        self.assertEqual(result["request_id"], "synthetic-approval")
+        self.assertEqual([request["path"] for request in api.fixture_requests], [
+            "/api/health", "/api/research-approvals",
+            "/api/health", "/api/research-approvals/synthetic-approval/redeem",
+        ])
+        body = json.loads(api.fixture_requests[1]["body"].decode("utf-8"))
+        self.assertEqual(body["action"], "get_related")
+        self.assertEqual(body["payload"], {"work_id": "W123", "direction": "references", "limit": 25})
+
     def test_workflow_counter_search_write_returns_no_private_checkpoint_data(self) -> None:
         artifact = {"counter_search_request_ids": ["approved-contrary-search"]}
         checkpoint = {

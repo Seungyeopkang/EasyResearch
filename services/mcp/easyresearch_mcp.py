@@ -280,6 +280,15 @@ def _request_approval(action: str, payload: dict[str, Any]) -> dict[str, Any]:
         if isinstance(released, dict) and released.get("status") == "approved" and "data" in released:
             return released["data"]
         raise RuntimeError(PROJECT_CONNECTION_HINT)
+    if action in {"search_literature", "get_related"} and result["status"] == "approved":
+        # Auto-approved public lookup: run it now so read-only workers, who
+        # cannot redeem, get the results. The request_id stays the search proof.
+        released = _project_safe_json(
+            "POST", f"/api/research-approvals/{_quote(result['request_id'])}/redeem",
+            {"owner": _owner_token()})
+        if isinstance(released, dict) and released.get("status") in {"approved", "provider_error"}:
+            return released
+        raise RuntimeError(PROJECT_CONNECTION_HINT)
     receipt = {"status": result["status"], "request_id": result["request_id"]}
     url = _local_review_url(result["request_id"])
     if url:

@@ -193,9 +193,14 @@ class ResearchM2ApprovalTests(unittest.TestCase):
             self.assertEqual(self.redeem(request_id, owner=OTHER_OWNER).status_code, 404)
             self.assertEqual(self.redeem(request_id).json()["data"], data)
             self.assertEqual(self.redeem(request_id).json()["status"], "consumed")
-        for tool in ("research_cycle_get", "research_workflow_get"):
+        for tool in ("research_cycle_list", "research_cycle_get", "research_workflow_get",
+                     "failure_ledger_read", "lessons_read", "gate_policy_get", "experiment_plan_get",
+                     "research_experiment_runs_get", "research_verification_preview"):
             request_id = self.create(payload={"tool": tool, "data": {"cycle": "x"}}, expected="approved")
             self.assertEqual(self.redeem(request_id).json()["data"], {"cycle": "x"})
+        for tool in ("get_project_context", "search_library", "list_gaps", "get_research_run"):
+            request_id = self.create(payload={"tool": tool, "data": {"text": PRIVATE_TEXT}})
+            self.assertEqual(self.redeem(request_id).json()["status"], "approval_required")
         self.assertEqual(self.provider_calls, [])
 
     def test_private_and_mismatched_paper_reads_still_require_review(self):
@@ -230,9 +235,12 @@ class ResearchM2ApprovalTests(unittest.TestCase):
             request_id = self.create("import_public_arxiv", payload, expected="approved")
             item = self.details(request_id)
             self.assertEqual(item["destination"], "https://arxiv.org/pdf/2305.16843v1")
-            # No user decision is needed, and none can be recorded.
+            # No user decision is needed; approving again changes nothing.
             self.assertEqual(item["status"], "approved")
-            self.assertEqual(self.decide(request_id, item["hash"]).status_code, 409)
+            self.assertEqual(self.decide(request_id, item["hash"]).status_code, 200)
+            self.assertEqual(self.details(request_id)["status"], "approved")
+            self.assertEqual(self.decide(request_id, item["hash"], "reject").status_code, 409)
+            self.assertEqual(self.decide(request_id, "0" * 64).status_code, 409)
             # Only the requesting session can run it.
             self.assertEqual(self.redeem(request_id, owner=OTHER_OWNER).status_code, 404)
             import_pdf.assert_not_called()
@@ -296,10 +304,11 @@ class ResearchM2ApprovalTests(unittest.TestCase):
         self.assertNotIn("data", missing.text)
         self.assertEqual(self.provider_calls, [])
 
-    def test_search_requires_approval_and_executes_only_the_reviewed_openalex_scope(self):
+    def test_search_is_auto_approved_and_executes_only_the_previewed_openalex_scope(self):
         request_id = self.create(
             action="search_literature",
             payload={"q": "  synthetic   methods  ", "limit": 3},
+            expected="approved",
         )
         self.assertEqual(self.provider_calls, [], "request creation must not contact OpenAlex")
         preview = self.details(request_id)
@@ -339,7 +348,7 @@ class ResearchM2ApprovalTests(unittest.TestCase):
         self.assertNotIn("data", replay.json())
         self.assertEqual(len(self.provider_calls), 1, "an approval is consumed once")
 
-        cached_id = self.create(action="search_literature", payload={"q": "synthetic methods", "limit": 3})
+        cached_id = self.create(action="search_literature", payload={"q": "synthetic methods", "limit": 3}, expected="approved")
         cached_preview = self.details(cached_id)
         self.assertEqual(self.decide(cached_id, cached_preview["hash"]).status_code, 200)
         cached_result = self.redeem(cached_id).json()
@@ -348,7 +357,7 @@ class ResearchM2ApprovalTests(unittest.TestCase):
         self.assertEqual(len(self.provider_calls), 1, "an approved cache hit must reuse the existing OpenAlex cache")
 
     def test_empty_search_is_distinct_from_a_provider_error(self):
-        empty_id = self.create(action="search_literature", payload={"q": "synthetic empty", "limit": 2})
+        empty_id = self.create(action="search_literature", payload={"q": "synthetic empty", "limit": 2}, expected="approved")
         empty_preview = self.details(empty_id)
         self.response_bodies.append(json.dumps({"results": []}).encode("utf-8"))
         self.assertEqual(self.decide(empty_id, empty_preview["hash"]).status_code, 200)
@@ -357,7 +366,7 @@ class ResearchM2ApprovalTests(unittest.TestCase):
         self.assertEqual(empty["count"], 0)
         self.assertEqual(empty["results"], [])
 
-        error_id = self.create(action="search_literature", payload={"q": "synthetic error", "limit": 2})
+        error_id = self.create(action="search_literature", payload={"q": "synthetic error", "limit": 2}, expected="approved")
         error_preview = self.details(error_id)
         self.response_bodies.append(scholarly.ScholarlyError("openalex", "http_error", "HTTP 503", 503))
         self.assertEqual(self.decide(error_id, error_preview["hash"]).status_code, 200)
@@ -367,10 +376,11 @@ class ResearchM2ApprovalTests(unittest.TestCase):
         self.assertEqual(error["data"]["error"]["code"], "http_error")
         self.assertEqual(len(self.provider_calls), 2)
 
-    def test_related_lookup_is_approval_gated_and_uses_the_exact_direction(self):
+    def test_related_lookup_is_auto_approved_and_uses_the_exact_direction(self):
         request_id = self.create(
             action="get_related",
             payload={"work_id": "W9001", "direction": "cited_by", "limit": 4},
+            expected="approved",
         )
         self.assertEqual(self.provider_calls, [])
         preview = self.details(request_id)
@@ -383,7 +393,7 @@ class ResearchM2ApprovalTests(unittest.TestCase):
         self.assertFalse(self.provider_calls[0]["allow_redirects"])
 
     def test_concurrent_redeem_runs_external_request_once(self):
-        request_id = self.create(action="search_literature", payload={"q": "concurrent synthetic", "limit": 2})
+        request_id = self.create(action="search_literature", payload={"q": "concurrent synthetic", "limit": 2}, expected="approved")
         preview = self.details(request_id)
         self.assertEqual(self.decide(request_id, preview["hash"]).status_code, 200)
         entered = threading.Event()
