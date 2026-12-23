@@ -10,6 +10,7 @@ import datetime
 import json
 import math
 import os
+import random
 import re
 import socket
 import threading
@@ -33,6 +34,13 @@ OPENALEX_RATE_LIMITED_MESSAGE = (
     "OpenAlex 하루 사용 예산을 모두 사용했습니다. 무료 OpenAlex 키를 AI 설정에서 넣으면 "
     "하루 약 1,000회까지 검색할 수 있습니다."
 )
+OPENALEX_BUSY_MESSAGE = (
+    "OpenAlex 요청이 잠시 몰려 여러 번 다시 시도했지만 응답을 받지 못했습니다. 잠시 후 다시 시도하세요."
+)
+# Retries of a short-term 429. The MCP client gives up after 30 seconds, so the
+# last attempt must start early enough to use its own TIMEOUT_SECONDS.
+OPENALEX_RETRY_DELAYS = (1.0, 2.0, 4.0)
+OPENALEX_RETRY_WINDOW_SECONDS = 12.0
 OPENALEX_CACHE_MAX = 256
 OPENALEX_CACHE_TTL_SECONDS = 24 * 60 * 60
 _KEY_PATTERN = re.compile(r"[!-~]{8,200}")
@@ -49,6 +57,8 @@ class ScholarlyError(Exception):
         self.code = code
         self.message = message
         self.status = status
+        self.retryable = False
+        self.retry_after = None
 
 
 def _openalex_secret_path():
@@ -139,7 +149,38 @@ class _RejectRedirects(HTTPRedirectHandler):
         return None
 
 
+def _rate_limit_error(headers):
+    """Tell a used-up daily budget, which waiting cannot fix, from a short burst limit."""
+    def number(name):
+        return _parse_number(headers.get(name) if headers is not None else None, float)
+    remaining = number("X-RateLimit-Remaining-USD")
+    required = number("X-RateLimit-Cost-Required-USD") or 0.0
+    exhausted = remaining is not None and (remaining <= 0 or remaining < required)
+    error = ScholarlyError("openalex", "rate_limited",
+                           OPENALEX_RATE_LIMITED_MESSAGE if exhausted else OPENALEX_BUSY_MESSAGE, 429)
+    error.retryable = not exhausted
+    error.retry_after = number("Retry-After")
+    return error
+
+
 def _get(source, url, headers=None, *, allow_redirects=True):
+    """Fetch one URL. A short-term OpenAlex 429 repeats the identical request after a pause."""
+    started = time.monotonic()
+    for delay in OPENALEX_RETRY_DELAYS:
+        try:
+            return _get_once(source, url, headers, allow_redirects=allow_redirects)
+        except ScholarlyError as exc:
+            if not exc.retryable:
+                raise
+            # Jitter keeps parallel agents from retrying at the same moment.
+            wait = max(delay, exc.retry_after or 0.0) + random.uniform(0.0, delay / 2)
+            if time.monotonic() - started + wait > OPENALEX_RETRY_WINDOW_SECONDS:
+                raise
+        time.sleep(wait)
+    return _get_once(source, url, headers, allow_redirects=allow_redirects)
+
+
+def _get_once(source, url, headers=None, *, allow_redirects=True):
     request_headers = {"User-Agent": USER_AGENT, "Accept": "application/json, application/atom+xml"}
     request_headers.update(headers or {})
     request = Request(url, headers=request_headers)
@@ -158,7 +199,7 @@ def _get(source, url, headers=None, *, allow_redirects=True):
             _record_budget(exc.headers, keyed)
         code = "not_found" if exc.code == 404 else "rate_limited" if exc.code == 429 else "http_error"
         if code == "rate_limited" and source == "openalex":
-            raise ScholarlyError(source, code, OPENALEX_RATE_LIMITED_MESSAGE, exc.code) from exc
+            raise _rate_limit_error(exc.headers) from exc
         raise ScholarlyError(source, code, "The service returned HTTP {}.".format(exc.code), exc.code) from exc
     except (TimeoutError, socket.timeout) as exc:
         raise ScholarlyError(source, "timeout", "The service timed out.") from exc

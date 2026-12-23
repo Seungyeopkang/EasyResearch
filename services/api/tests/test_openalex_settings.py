@@ -227,6 +227,54 @@ class OpenAlexSettingsTests(unittest.TestCase):
         self.assertIn("무료 OpenAlex 키", error.exception.message)
         self.assertNotIn("Too Many", error.exception.message)
 
+    def burst_limit(self, **headers):
+        return HTTPError("https://api.openalex.org", 429, "Too Many Requests",
+                         {"X-RateLimit-Remaining-USD": "0.03", **headers}, None)
+
+    def test_burst_429_repeats_the_same_request_and_succeeds(self):
+        self.responses.extend([self.burst_limit(), self.burst_limit()])
+        with patch.object(scholarly.time, "sleep") as sleep:
+            results = scholarly.search_openalex("burst query", 5)
+        self.assertEqual(results[0]["title"], "Cached study")
+        self.assertEqual(len(self.requests), 3)
+        self.assertEqual(len({request.full_url for request in self.requests}), 1)
+        waits = [call.args[0] for call in sleep.call_args_list]
+        self.assertTrue(1.0 <= waits[0] <= 1.5 and 2.0 <= waits[1] <= 3.0, waits)
+
+    def test_burst_429_gives_up_after_the_last_retry(self):
+        self.responses.extend(self.burst_limit() for _ in range(10))
+        with patch.object(scholarly.time, "sleep"), self.assertRaises(scholarly.ScholarlyError) as error:
+            scholarly.search_openalex("busy query", 5)
+        self.assertEqual(len(self.requests), 4)
+        self.assertEqual(error.exception.code, "rate_limited")
+        self.assertEqual(error.exception.message, scholarly.OPENALEX_BUSY_MESSAGE)
+
+    def test_retry_after_is_honored_only_inside_the_retry_window(self):
+        self.responses.append(self.burst_limit(**{"Retry-After": "5"}))
+        with patch.object(scholarly.time, "sleep") as sleep:
+            scholarly.search_openalex("short pause", 5)
+        self.assertGreaterEqual(sleep.call_args.args[0], 5.0)
+        self.requests.clear()
+        self.responses.append(self.burst_limit(**{"Retry-After": "60"}))
+        with patch.object(scholarly.time, "sleep") as sleep, self.assertRaises(scholarly.ScholarlyError):
+            scholarly.search_openalex("long pause", 5)
+        sleep.assert_not_called()
+        self.assertEqual(len(self.requests), 1)
+
+    def test_used_up_budget_and_other_errors_are_not_retried(self):
+        used_up = self.burst_limit(**{"X-RateLimit-Remaining-USD": "0.0005", "X-RateLimit-Cost-Required-USD": "0.001"})
+        server_error = HTTPError("https://api.openalex.org", 503, "down", {}, None)
+        for name, failure in (("used up", used_up), ("server error", server_error)):
+            with self.subTest(name), patch.object(scholarly.time, "sleep") as sleep:
+                self.requests.clear()
+                self.responses.append(failure)
+                with self.assertRaises(scholarly.ScholarlyError) as error:
+                    scholarly.search_openalex("no retry " + name, 5)
+                sleep.assert_not_called()
+                self.assertEqual(len(self.requests), 1)
+                if failure is used_up:
+                    self.assertEqual(error.exception.message, scholarly.OPENALEX_RATE_LIMITED_MESSAGE)
+
     def test_search_route_returns_429_with_free_key_message(self):  # AC11
         self.responses.append(HTTPError("https://api.openalex.org", 429, "Too Many Requests",
                                         {"X-RateLimit-Remaining-USD": "0"}, None))

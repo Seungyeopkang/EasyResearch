@@ -293,7 +293,8 @@ def _openalex_error(exc: scholarly.ScholarlyError):
     if exc.code == "not_found":
         raise HTTPException(404, "OpenAlex에서 이 DOI의 논문을 찾지 못했습니다.") from exc
     if exc.code == "rate_limited":
-        raise HTTPException(429, scholarly.OPENALEX_RATE_LIMITED_MESSAGE) from exc
+        message = scholarly.OPENALEX_BUSY_MESSAGE if exc.retryable else scholarly.OPENALEX_RATE_LIMITED_MESSAGE
+        raise HTTPException(429, message) from exc
     raise HTTPException(502, "OpenAlex에 연결하지 못했거나 응답을 확인할 수 없습니다.") from exc
 
 
