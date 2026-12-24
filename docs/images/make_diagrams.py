@@ -15,18 +15,20 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 OUT = Path(__file__).resolve().parent
 DPI = 160
 
-TEAL, TEAL_LIGHT, TEAL_BG = "#0f766e", "#99d1c9", "#e6f4f1"
-BLUE, BLUE_BG = "#1d4ed8", "#e8eefc"
-GRAY, GRAY_BG = "#6b7280", "#f3f4f6"
+# One accent (teal) for the agents; everything else stays neutral.
+TEAL, TEAL_BG = "#0f766e", "#e8f5f2"
+BLUE, BLUE_BG = "#1d4ed8", "#ebf1fe"
+GRAY, GRAY_BG = "#64748b", "#f4f5f7"
 AMBER, AMBER_BG = "#b45309", "#fdf3e1"
-INK, MUTED = "#111827", "#6b7280"
+INK, MUTED, LINE = "#111827", "#64748b", "#94a3b8"
 
 installed = {f.name for f in font_manager.fontManager.ttflist}
 FONT = next((f for f in ("Malgun Gothic", "NanumGothic", "Noto Sans CJK KR", "AppleGothic")
              if f in installed), None)
 if FONT is None:
     raise SystemExit("A Korean-capable font is required (e.g. Malgun Gothic).")
-plt.rcParams.update({"font.family": FONT, "axes.unicode_minus": False, "text.color": INK})
+plt.rcParams.update({"font.family": FONT, "axes.unicode_minus": False, "text.color": INK,
+                     "text.hinting": "none", "text.hinting_factor": 1})
 
 # (stage, title, detail, kind)
 STAGES = [
@@ -40,128 +42,117 @@ STAGES = [
 ]
 STYLE = {
     "llm": (TEAL, TEAL_BG, "LLM 호출"),
-    "net": (BLUE, BLUE_BG, "외부 검색 · OpenAlex 메타데이터"),
-    "local": (GRAY, GRAY_BG, "로컬 처리 · 외부 전송 없음"),
+    "net": (BLUE, BLUE_BG, "외부 문헌 검색"),
+    "local": (GRAY, GRAY_BG, "로컬 처리"),
 }
 
 
-def box(ax, x, y, w, h, edge, face, lw=1.6):
-    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=0.18",
-                                linewidth=lw, edgecolor=edge, facecolor=face))
+def box(ax, x, y, w, h, face, radius=0.3):
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle=f"round,pad=0,rounding_size={radius}",
+                                linewidth=0, facecolor=face))
 
 
-def arrow(ax, start, end, color=MUTED, style="-|>", rad=0.0, lw=1.6, ls="-"):
-    ax.add_patch(FancyArrowPatch(start, end, arrowstyle=style, mutation_scale=14, color=color,
-                                 linewidth=lw, linestyle=ls,
-                                 connectionstyle=f"arc3,rad={rad}", shrinkA=2, shrinkB=2))
+def arrow(ax, start, end, color=LINE, style="-|>", ls="-"):
+    ax.add_patch(FancyArrowPatch(start, end, arrowstyle=style, mutation_scale=12, color=color,
+                                 linewidth=1.5, linestyle=ls, snap=False, shrinkA=0, shrinkB=0))
 
 
-WORKERS = [("literature-scout", "문헌 탐색"), ("paper-analyst", "논문 정독"), ("citation-checker", "인용 대조"),
-           ("hypothesis-builder", "가설 작성"), ("verifier", "독립 검증"), ("lesson-curator", "교훈 정리")]
+def canvas(width, height, title, subtitle):
+    """Axes in units of half an inch, with the shared heading."""
+    fig, ax = plt.subplots(figsize=(width / 2, height / 2))
+    fig.subplots_adjust(0, 0, 1, 1)
+    ax.set_xlim(0, width)
+    ax.set_ylim(0, height)
+    ax.axis("off")
+    ax.text(0.6, height - 0.95, title, fontsize=19, fontweight="bold", va="center")
+    ax.text(0.6, height - 1.85, subtitle, fontsize=11.5, color=MUTED, va="center")
+    return fig, ax
+
+
+def save(fig, name):
+    fig.savefig(OUT / name, dpi=DPI, facecolor="white")
+    plt.close(fig)
+
+
+# literature-scout, paper-analyst, citation-checker, hypothesis-builder, verifier, lesson-curator
+WORKERS = ["문헌 탐색", "논문 정독", "인용 대조", "가설 작성", "독립 검증", "교훈 정리"]
 
 
 def architecture():
-    fig, ax = plt.subplots(figsize=(13.2, 6.9))
-    ax.set_xlim(0, 26.4)
-    ax.set_ylim(0, 13.8)
-    ax.axis("off")
-    ax.text(0.4, 13.3, "시스템 구조", fontsize=18, fontweight="bold", va="center")
-    ax.text(0.4, 12.5, "에이전트와 웹 앱은 같은 로컬 API를 거칩니다. 자료는 이 PC에 저장하고, 문헌 검색은 로컬 API가 보냅니다.",
-            fontsize=11, color=MUTED, va="center")
+    """Four columns and two rows, so every connection is a straight horizontal arrow."""
+    fig, ax = canvas(26.4, 12.0, "시스템 구조", "에이전트와 웹 앱이 같은 로컬 API를 거칩니다. 자료는 이 PC에 저장합니다.")
+    bottom, low_h, top_y, top_h = 0.6, 2.6, 3.8, 5.2
+    full_h = top_y + top_h - bottom
+    low, high = bottom + low_h / 2, top_y + top_h / 2
 
-    def node(x, y, w, h, title, detail, edge, face, size=13):
-        box(ax, x, y, w, h, edge, face)
-        ax.text(x + w / 2, y + h / 2 + 0.19 * h, title, fontsize=size, fontweight="bold", ha="center", va="center")
-        ax.text(x + w / 2, y + h / 2 - 0.22 * h, detail, fontsize=9.5, color=MUTED, ha="center", va="center")
+    def node(x, y, w, h, title, detail, face=GRAY_BG):
+        box(ax, x, y, w, h, face)
+        ax.text(x + w / 2, y + h / 2 + 0.38, title, fontsize=14, fontweight="bold", ha="center", va="center")
+        ax.text(x + w / 2, y + h / 2 - 0.5, detail, fontsize=10.5, color=MUTED, ha="center", va="center")
 
-    # Claude Code group: the lead delegates to six workers.
-    box(ax, 0.4, 4.9, 12.6, 6.7, TEAL_LIGHT, "#f6fbfa")
-    ax.text(0.8, 11.05, "Claude Code", fontsize=11, fontweight="bold", color=TEAL, va="center")
-    node(0.8, 6.85, 3.3, 2.2, "research-lead", "연구 총괄", TEAL, TEAL_BG)
-    ax.text(8.9, 11.05, "읽기 전용 워커 6", fontsize=10, color=MUTED, ha="center", va="center")
-    for i, (name, role) in enumerate(WORKERS):
-        node(5.3 + (i % 2) * 3.75, 8.95 - (i // 2) * 1.85, 3.5, 1.6, name, role, TEAL, "white", size=10)
-    arrow(ax, (4.1, 7.95), (5.2, 7.95), color=TEAL)
-    ax.text(4.62, 8.35, "위임", fontsize=9.5, color=TEAL, ha="center", va="center")
+    def link(x1, x2, y, label, style="<|-|>"):
+        arrow(ax, (x1 + 0.15, y), (x2 - 0.15, y), style=style)
+        ax.text((x1 + x2) / 2, y + 0.42, label, fontsize=10.5, color=MUTED, ha="center", va="center")
 
-    # Person and web app.
-    node(0.8, 0.9, 3.3, 2.2, "사용자", "연구자", AMBER, AMBER_BG)
-    node(8.3, 0.9, 4.3, 2.2, "웹 앱", "apps/web", GRAY, GRAY_BG)
-    arrow(ax, (4.1, 2.0), (8.3, 2.0), color=AMBER)
-    ax.text(6.2, 2.4, "승인 · 지침", fontsize=10, color=AMBER, ha="center", va="center")
-    arrow(ax, (2.45, 3.1), (2.45, 6.85), color=AMBER)
-    ax.text(2.7, 4.0, "/research 주제", fontsize=10, color=AMBER, va="center")
+    node(0.6, bottom, 3.0, full_h, "사용자", "주제 · 판단")
 
-    # MCP, API, storage, outside.
-    node(14.9, 7.05, 3.7, 2.2, "프로젝트 MCP", "services/mcp", TEAL, TEAL_BG)
-    node(14.9, 0.9, 3.7, 2.2, "로컬 API", "FastAPI · SQLite", GRAY, GRAY_BG)
-    arrow(ax, (13.0, 8.15), (14.9, 8.15), color=TEAL, style="<|-|>")
-    ax.text(13.95, 8.55, "stdio", fontsize=9.5, color=TEAL, ha="center", va="center")
-    arrow(ax, (16.75, 7.05), (16.75, 3.1), color=MUTED, style="<|-|>")
-    arrow(ax, (12.6, 2.0), (14.9, 2.0), color=MUTED, style="<|-|>")
-    node(21.6, 0.9, 4.4, 2.2, "data/", "PDF · DB · 비밀키", GRAY, GRAY_BG)
-    arrow(ax, (18.6, 2.0), (21.6, 2.0), color=MUTED, style="<|-|>")
-    ax.text(20.1, 2.4, "이 PC에만 저장", fontsize=9.5, color=MUTED, ha="center", va="center")
-    node(21.6, 7.05, 4.4, 2.2, "OpenAlex · arXiv", "외부 공개 문헌", BLUE, BLUE_BG)
-    ax.plot([18.0, 18.0, 20.0], [3.1, 5.1, 5.1], color=BLUE, lw=1.6)
-    ax.plot([20.0, 23.8], [5.1, 5.1], color=BLUE, lw=1.6)
-    arrow(ax, (23.8, 5.1), (23.8, 7.05), color=BLUE)
-    ax.text(20.9, 5.5, "미리보기와 같은 요청만", fontsize=10, color=BLUE, ha="center", va="center")
+    x, w = 6.2, 7.2
+    box(ax, x, top_y, w, top_h, TEAL_BG)
+    ax.text(x + w / 2, top_y + 4.45, "Claude Code", fontsize=14, fontweight="bold", color=TEAL,
+            ha="center", va="center")
+    ax.text(x + w / 2, top_y + 3.65, "총괄 에이전트가 워커 6개에 위임", fontsize=10.5, color=MUTED,
+            ha="center", va="center")
+    cw, ch, gap = 2.0, 1.15, 0.2
+    cx = x + (w - 3 * cw - 2 * gap) / 2
+    for i, role in enumerate(WORKERS):
+        wx, wy = cx + (i % 3) * (cw + gap), top_y + 1.85 - (i // 3) * (ch + gap)
+        box(ax, wx, wy, cw, ch, "white", radius=0.2)
+        ax.text(wx + cw / 2, wy + ch / 2, role, fontsize=10.5, ha="center", va="center")
+    node(x, bottom, w, low_h, "웹 앱", "읽기 · 근거 · 승인")
 
-    fig.savefig(OUT / "architecture.png", dpi=DPI, bbox_inches="tight", facecolor="white")
-    plt.close(fig)
+    node(16.0, bottom, 3.6, full_h, "로컬 API", "FastAPI · SQLite")
+    node(22.2, top_y, 3.6, top_h, "외부 문헌", "OpenAlex · arXiv")
+    node(22.2, bottom, 3.6, low_h, "data/", "PDF · DB")
+
+    link(3.6, x, high, "연구 주제", "-|>")
+    link(3.6, x, low, "승인 · 지침", "-|>")
+    link(x + w, 16.0, high, "MCP")
+    link(x + w, 16.0, low, "HTTP")
+    link(19.6, 22.2, high, "검색 · 수집")
+    link(19.6, 22.2, low, "저장")
+    save(fig, "architecture.png")
 
 
 def research_loop():
-    fig, ax = plt.subplots(figsize=(13.2, 5.0))
-    ax.set_xlim(0, 26.4)
-    ax.set_ylim(0, 10.0)
-    ax.axis("off")
-
-    ax.text(0.4, 9.55, "자동 연구 루프", fontsize=18, fontweight="bold")
-    ax.text(0.4, 8.85, "주제를 주면 7단계를 한 번씩 돌고, 반복이 끝날 때마다 사람의 검토에서 멈춥니다.",
-            fontsize=11, color=MUTED)
-
-    w, h, gap, y = 3.3, 2.9, 0.37, 4.9
-    x0 = 0.4
-    centers = []
+    fig, ax = canvas(26.4, 10.4, "자동 연구 루프", "7단계를 차례로 돌고, 반복이 끝날 때마다 사람의 검토에서 멈춥니다.")
+    w, h, gap, x0, y = 3.12, 2.9, 0.56, 0.6, 4.6
     for i, (_, title, detail, kind) in enumerate(STAGES):
         x = x0 + i * (w + gap)
-        edge, face, _ = STYLE[kind]
-        box(ax, x, y, w, h, edge, face)
-        ax.text(x + w / 2, y + h + 0.32, f"{i + 1}단계", fontsize=9, color=edge, fontweight="bold",
-                ha="center", va="center")
-        ax.text(x + w / 2, y + h - 0.8, title, fontsize=13, fontweight="bold", ha="center", va="center")
-        ax.text(x + w / 2, y + 0.9, detail, fontsize=9, color=MUTED, ha="center", va="center",
-                linespacing=1.4)
-        centers.append((x, x + w))
+        color, face, _ = STYLE[kind]
+        box(ax, x, y, w, h, face)
+        ax.text(x + w / 2, y + 2.4, str(i + 1), fontsize=10, fontweight="bold", color=color, ha="center", va="center")
+        ax.text(x + w / 2, y + 1.75, title, fontsize=13, fontweight="bold", ha="center", va="center")
+        ax.text(x + w / 2, y + 0.75, detail, fontsize=9, color=MUTED, ha="center", va="center", linespacing=1.45)
         if i:
-            arrow(ax, (centers[i - 1][1], y + h / 2), (x, y + h / 2))
+            arrow(ax, (x - gap + 0.06, y + h / 2), (x - 0.06, y + h / 2))
 
-    # Human review gate below the last stage, and the loop back to stage 1.
-    rx, ry, rw, rh = centers[-1][0] - 0.5, 1.25, w + 1.0, 2.35
-    box(ax, rx, ry, rw, rh, AMBER, AMBER_BG, lw=2.0)
-    ax.text(rx + rw / 2, ry + rh - 0.6, "사람 검토", fontsize=13, fontweight="bold", ha="center",
-            va="center", color=AMBER)
-    ax.text(rx + rw / 2, ry + 0.8, "다음 반복 또는 종료\n참신성은 판정하지 않음", fontsize=9.5,
-            color=MUTED, ha="center", va="center", linespacing=1.35)
-    arrow(ax, (centers[-1][0] + w / 2, y), (centers[-1][0] + w / 2, ry + rh), color=AMBER)
+    # Human review under the last stage, and the way back to stage 1.
+    ry, rh, mid = 1.6, 2.0, x + w / 2
+    box(ax, x, ry, w, rh, AMBER_BG)
+    ax.text(mid, ry + 1.35, "사람 검토", fontsize=13, fontweight="bold", color=AMBER, ha="center", va="center")
+    ax.text(mid, ry + 0.6, "다음 반복 또는 종료", fontsize=9, color=MUTED, ha="center", va="center")
+    arrow(ax, (mid, y - 0.1), (mid, ry + rh + 0.1))
+    back, first = ry + rh / 2, x0 + w / 2
+    ax.plot([x - 0.1, first, first], [back, back, y - 0.3], color=LINE, lw=1.5, solid_joinstyle="round", snap=False)
+    arrow(ax, (first, back), (first, y - 0.1))
+    ax.text((first + x) / 2, back + 0.45, "자기 점검이 낸 검색어와 피드백으로 다시 설계", fontsize=10.5,
+            color=MUTED, ha="center", va="center")
 
-    loop_y = ry + rh / 2
-    ax.plot([rx, x0 + w / 2], [loop_y, loop_y], color=TEAL, lw=1.6, ls=(0, (5, 3)))
-    arrow(ax, (x0 + w / 2, loop_y), (x0 + w / 2, y), color=TEAL, ls=(0, (5, 3)))
-    ax.text((x0 + w / 2 + rx) / 2, loop_y + 0.45,
-            "다음 반복: 자기 점검이 낸 검색어와 피드백으로 다시 설계 · 이미 쓴 검색어는 제외",
-            fontsize=10, color=TEAL, ha="center", va="center")
-
-    # Legend.
-    for lx, kind in zip((0.4, 3.4, 10.0), ("llm", "net", "local")):
-        edge, face, label = STYLE[kind]
-        box(ax, lx, 0.2, 0.6, 0.45, edge, face, lw=1.3)
-        ax.text(lx + 0.85, 0.42, label, fontsize=9.5, color=MUTED, va="center")
-
-    fig.savefig(OUT / "research-loop.png", dpi=DPI, bbox_inches="tight", facecolor="white")
-    plt.close(fig)
+    for lx, kind in zip((0.6, 3.6, 7.4), ("llm", "net", "local")):
+        color, _, label = STYLE[kind]
+        ax.plot(lx + 0.15, 0.7, "o", color=color, ms=6)
+        ax.text(lx + 0.5, 0.7, label, fontsize=10, color=MUTED, va="center")
+    save(fig, "research-loop.png")
 
 
 if __name__ == "__main__":
