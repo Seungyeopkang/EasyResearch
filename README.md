@@ -141,23 +141,7 @@ B3의 핵심 논문 회수율은 서베이가 가장 많이 인용한 20편 중 
 
 ## 구조
 
-```mermaid
-flowchart LR
-  U([사용자]) -- 승인·지침 --> W[웹 앱<br/>apps/web]
-  W <--> A[FastAPI + SQLite<br/>services/api]
-  A --- D[(data/<br/>PDF·DB·비밀키)]
-  subgraph Claude Code
-    L[research-lead<br/>총괄] --> S1[literature-scout]
-    L --> S2[paper-analyst]
-    L --> S3[citation-checker]
-    L --> S4[hypothesis-builder]
-    L --> S5[verifier]
-    L --> S6[lesson-curator]
-  end
-  L & S2 & S3 <-- MCP stdio --> M[easyresearch MCP<br/>services/mcp]
-  M <--> A
-  A -- 미리보기와 같은 요청만 --> X[(OpenAlex · arXiv)]
-```
+![시스템 구조: Claude Code 에이전트와 웹 앱이 로컬 API를 거쳐 자료와 외부 문헌에 접근](docs/images/architecture.png)
 
 | 계층 | 구성 |
 |---|---|

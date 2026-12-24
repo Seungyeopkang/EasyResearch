@@ -1,6 +1,6 @@
-"""Render the README auto-research loop diagram (research-loop.png).
+"""Render the README diagrams: architecture.png and research-loop.png.
 
-The stages follow services/api/app/research_agent.py STAGES and LLM_STAGES.
+The loop stages follow services/api/app/research_agent.py STAGES and LLM_STAGES.
 Usage: python docs/images/make_diagrams.py
 """
 from pathlib import Path
@@ -56,7 +56,63 @@ def arrow(ax, start, end, color=MUTED, style="-|>", rad=0.0, lw=1.6, ls="-"):
                                  connectionstyle=f"arc3,rad={rad}", shrinkA=2, shrinkB=2))
 
 
-def main():
+WORKERS = [("literature-scout", "문헌 탐색"), ("paper-analyst", "논문 정독"), ("citation-checker", "인용 대조"),
+           ("hypothesis-builder", "가설 작성"), ("verifier", "독립 검증"), ("lesson-curator", "교훈 정리")]
+
+
+def architecture():
+    fig, ax = plt.subplots(figsize=(13.2, 6.9))
+    ax.set_xlim(0, 26.4)
+    ax.set_ylim(0, 13.8)
+    ax.axis("off")
+    ax.text(0.4, 13.3, "시스템 구조", fontsize=18, fontweight="bold", va="center")
+    ax.text(0.4, 12.5, "에이전트와 웹 앱은 같은 로컬 API를 거칩니다. 자료는 이 PC에 저장하고, 문헌 검색은 로컬 API가 보냅니다.",
+            fontsize=11, color=MUTED, va="center")
+
+    def node(x, y, w, h, title, detail, edge, face, size=13):
+        box(ax, x, y, w, h, edge, face)
+        ax.text(x + w / 2, y + h / 2 + 0.19 * h, title, fontsize=size, fontweight="bold", ha="center", va="center")
+        ax.text(x + w / 2, y + h / 2 - 0.22 * h, detail, fontsize=9.5, color=MUTED, ha="center", va="center")
+
+    # Claude Code group: the lead delegates to six workers.
+    box(ax, 0.4, 4.9, 12.6, 6.7, TEAL_LIGHT, "#f6fbfa")
+    ax.text(0.8, 11.05, "Claude Code", fontsize=11, fontweight="bold", color=TEAL, va="center")
+    node(0.8, 6.85, 3.3, 2.2, "research-lead", "연구 총괄", TEAL, TEAL_BG)
+    ax.text(8.9, 11.05, "읽기 전용 워커 6", fontsize=10, color=MUTED, ha="center", va="center")
+    for i, (name, role) in enumerate(WORKERS):
+        node(5.3 + (i % 2) * 3.75, 8.95 - (i // 2) * 1.85, 3.5, 1.6, name, role, TEAL, "white", size=10)
+    arrow(ax, (4.1, 7.95), (5.2, 7.95), color=TEAL)
+    ax.text(4.62, 8.35, "위임", fontsize=9.5, color=TEAL, ha="center", va="center")
+
+    # Person and web app.
+    node(0.8, 0.9, 3.3, 2.2, "사용자", "연구자", AMBER, AMBER_BG)
+    node(8.3, 0.9, 4.3, 2.2, "웹 앱", "apps/web", GRAY, GRAY_BG)
+    arrow(ax, (4.1, 2.0), (8.3, 2.0), color=AMBER)
+    ax.text(6.2, 2.4, "승인 · 지침", fontsize=10, color=AMBER, ha="center", va="center")
+    arrow(ax, (2.45, 3.1), (2.45, 6.85), color=AMBER)
+    ax.text(2.7, 4.0, "/research 주제", fontsize=10, color=AMBER, va="center")
+
+    # MCP, API, storage, outside.
+    node(14.9, 7.05, 3.7, 2.2, "프로젝트 MCP", "services/mcp", TEAL, TEAL_BG)
+    node(14.9, 0.9, 3.7, 2.2, "로컬 API", "FastAPI · SQLite", GRAY, GRAY_BG)
+    arrow(ax, (13.0, 8.15), (14.9, 8.15), color=TEAL, style="<|-|>")
+    ax.text(13.95, 8.55, "stdio", fontsize=9.5, color=TEAL, ha="center", va="center")
+    arrow(ax, (16.75, 7.05), (16.75, 3.1), color=MUTED, style="<|-|>")
+    arrow(ax, (12.6, 2.0), (14.9, 2.0), color=MUTED, style="<|-|>")
+    node(21.6, 0.9, 4.4, 2.2, "data/", "PDF · DB · 비밀키", GRAY, GRAY_BG)
+    arrow(ax, (18.6, 2.0), (21.6, 2.0), color=MUTED, style="<|-|>")
+    ax.text(20.1, 2.4, "이 PC에만 저장", fontsize=9.5, color=MUTED, ha="center", va="center")
+    node(21.6, 7.05, 4.4, 2.2, "OpenAlex · arXiv", "외부 공개 문헌", BLUE, BLUE_BG)
+    ax.plot([18.0, 18.0, 20.0], [3.1, 5.1, 5.1], color=BLUE, lw=1.6)
+    ax.plot([20.0, 23.8], [5.1, 5.1], color=BLUE, lw=1.6)
+    arrow(ax, (23.8, 5.1), (23.8, 7.05), color=BLUE)
+    ax.text(20.9, 5.5, "미리보기와 같은 요청만", fontsize=10, color=BLUE, ha="center", va="center")
+
+    fig.savefig(OUT / "architecture.png", dpi=DPI, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+
+
+def research_loop():
     fig, ax = plt.subplots(figsize=(13.2, 5.0))
     ax.set_xlim(0, 26.4)
     ax.set_ylim(0, 10.0)
@@ -109,4 +165,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    architecture()
+    research_loop()
